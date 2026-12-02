@@ -18,7 +18,14 @@ _VENV_PY = Path(sys.prefix) / ("Scripts/python.exe" if os.name == "nt" else "bin
 PYTHON = str(_VENV_PY) if _VENV_PY.exists() else sys.executable
 
 # Snapshots whose results are documented in experiments/README.md (identical results).
-REFERENCE_SNAPSHOTS = {"backup_pre_reset_20261123_111119", "backup_pre_reset_20261202_162157"}
+# The "Verisem full" row is identical on all of them. Before 194507 the finance benchmark job
+# had industry "accounting_auditing" (no weight profile -> default alpha 0.5); from 194507 on
+# it is "finance" (alpha 0.45), which only changes the Hybrid S_nlp baseline row.
+REFERENCE_SNAPSHOTS = {"backup_pre_reset_20261123_111119", "backup_pre_reset_20261202_162157",
+                       "backup_pre_reset_20261202_174509", "backup_pre_reset_20261202_194507",
+                       "backup_pre_reset_20261202_210928"}  # 210928: 131 demo-job vectors re-embedded (P0-11)
+_HYBRID_FINANCE = ["0.992", "0.950", "1.000", "1.000", "0.760", "0.937"]
+HYBRID_ROWS = {"backup_pre_reset_20261202_194507": _HYBRID_FINANCE, "backup_pre_reset_20261202_210928": _HYBRID_FINANCE}
 
 
 def _newest_local_snapshot():
@@ -86,3 +93,6 @@ def test_ranking_experiment_reproduces_reported_result():
     out = _run("rank_exp.py")
     row = next(l for l in out.splitlines() if l.startswith("Verisem full"))
     assert row.split()[2:] == ["0.985", "0.997", "1.000", "0.933", "0.920", "0.981"]
+    if SNAPSHOT.name in HYBRID_ROWS:
+        hybrid = next(l for l in out.splitlines() if l.startswith("Hybrid S_nlp"))
+        assert hybrid.split()[2:] == HYBRID_ROWS[SNAPSHOT.name]

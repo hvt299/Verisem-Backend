@@ -70,11 +70,18 @@ class AuthService:
         return f"https://ui-avatars.com/api/?name={encoded_name}&background=random&color=fff&size=200"
 
     @staticmethod
+    def _company_industries(req_data) -> list:
+        """`industries` (list, sent by the FE) wins; the legacy single `industry` is kept as a fallback."""
+        industries = [i for i in (getattr(req_data, 'industries', None) or []) if i]
+        legacy = getattr(req_data, 'industry', None)
+        return industries[:3] or ([legacy] if legacy else ["other"])
+
+    @staticmethod
     async def _create_company(req_data) -> str:
         company_doc = {
             "name": req_data.company_name,
             "tax_code": req_data.tax_code,
-            "industry": getattr(req_data, 'industry', None),
+            "industries": AuthService._company_industries(req_data),
             "size": getattr(req_data, 'size', None),
             "address": getattr(req_data, 'address', None),
             "website": getattr(req_data, 'website', None),

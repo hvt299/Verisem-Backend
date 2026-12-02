@@ -6,7 +6,9 @@ from datetime import datetime, timedelta, timezone
 import jwt
 
 from app.core.security import CurrentUser, require_hr, JWT_SECRET, ALGORITHM
-from app.schemas.common_schema import CompanyStatus, UserRole
+from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
+from app.services.audit_service import log_action
+from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
 from app.services.email_service import send_hr_invite_email
@@ -201,6 +203,7 @@ async def update_company_settings(
     # Xử lý đa ngành nghề (tối đa 3)
     if "industries" in payload and isinstance(payload["industries"], list):
         update_data["industries"] = payload["industries"][:3]
+        ensure_valid_industries(update_data["industries"], field="industries")
 
     # Xử lý các trường mảng và object mới
     if "gallery_urls" in payload and isinstance(payload["gallery_urls"], list):
@@ -533,7 +536,13 @@ async def update_member_role(
     if payload.role not in [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]:
         raise HTTPException(status_code=400, detail="Vai trò không hợp lệ")
         
-    await UserRepository.update_by_query({"_id": ObjectId(user_id)}, {"$set": {"role": payload.role}})
+    await UserRepository.update(user_id, {"role": payload.role, "updated_at": datetime.now(timezone.utc)})
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role,
+        action=AuditAction.USER_ROLE_UPDATED.value, target_type="user", target_id=user_id,
+        note="HR Owner đổi vai trò thành viên",
+        before_state={"role": target_user.get("role")}, after_state={"role": payload.role}
+    )
     return {"status": "success", "message": "Đã cập nhật vai trò thành công"}
 
 @router.delete("/members/{user_id}")
@@ -551,8 +560,19 @@ async def remove_member(
     if not target_user or target_user.get("company_id") != current_user.company_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy thành viên trong công ty")
         
-    await UserRepository.update_by_query(
-        {"_id": ObjectId(user_id)}, 
-        {"$set": {"company_id": None, "role": UserRole.USER.value}}
+    # Detach from the company; the account stays usable as a regular (applicant) account (COR-07)
+    await UserRepository.update(user_id, {
+        "company_id": None,
+        "department_id": None,
+        "department_roles": [],
+        "role": UserRole.APPLICANT.value,
+        "updated_at": datetime.now(timezone.utc),
+    })
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role,
+        action=AuditAction.HR_MEMBER_REMOVED.value, target_type="user", target_id=user_id,
+        note="HR Owner xóa thành viên khỏi công ty",
+        before_state={"company_id": target_user.get("company_id"), "role": target_user.get("role")},
+        after_state={"company_id": None, "role": UserRole.APPLICANT.value}
     )
     return {"status": "success", "message": "Đã xóa thành viên khỏi công ty"}

@@ -63,6 +63,19 @@ def require_credits(action_type: str):
     return dependency
 
 
+def require_credits_unless(action_type: str, no_charge_needed):
+    """Như require_credits, nhưng bỏ qua việc trừ credit khi
+    `await no_charge_needed(request, current_user)` trả về True
+    (ví dụ kết quả AI đã có sẵn trong cache, COR-11)."""
+    charge = require_credits(action_type)
+
+    async def dependency(request: Request, current_user: CurrentUser = Depends(require_hr)):
+        if await no_charge_needed(request, current_user):
+            return current_user
+        return await charge(request, current_user)
+    return dependency
+
+
 async def refund_charged_credits(request: Request, current_user: CurrentUser):
     charge = getattr(request.state, "credit_charge", None)
     if charge and charge.get("parts"):

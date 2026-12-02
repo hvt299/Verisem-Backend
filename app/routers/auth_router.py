@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import List, Optional
 import re
 from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
 from fastapi.responses import JSONResponse
@@ -12,6 +12,7 @@ from app.schemas.auth_schema import UserLogin, Token
 from app.schemas.shared_schema import LocationDetail
 from app.core.security import CurrentUser, get_current_user
 from app.services.domain.auth_service import AuthService
+from app.services.industry_codes import check_company_industries, check_industry
 
 # ---------------------------------------------------------------------
 # Helper & DTOs
@@ -31,12 +32,21 @@ class RegisterRequest(UserCreate):
         default=None,
         description="Mã số thuế, bắt buộc nếu role=hr_owner"
     )
-    industry: Optional[str] = Field(default=None)
+    industry: Optional[str] = Field(default=None, description="Cũ: một mã ngành. Dùng `industries`.")
+    industries: Optional[List[str]] = Field(default=None, description="Mã ngành của công ty (tối đa 3), phần tử đầu là ngành chính.")
     size: Optional[str] = Field(default=None)
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
     cf_turnstile_response: Optional[str] = Field(default=None, description="Token xác minh Cloudflare Turnstile")
+
+    @field_validator("industries")
+    def validate_industries(cls, v):
+        return check_company_industries(v)
+
+    @field_validator("industry")
+    def validate_industry(cls, v):
+        return check_industry(v)
 
 class ExternalCVLinkDTO(BaseModel):
     provider: str
@@ -92,11 +102,20 @@ class SocialAuthRequest(BaseModel):
         default=None, description="Bắt buộc nếu role=hr_owner và là user mới qua Google/LinkedIn."
     )
     tax_code: Optional[str] = Field(default=None)
-    industry: Optional[str] = Field(default=None)
+    industry: Optional[str] = Field(default=None, description="Cũ: một mã ngành. Dùng `industries`.")
+    industries: Optional[List[str]] = Field(default=None, description="Mã ngành của công ty (tối đa 3), phần tử đầu là ngành chính.")
     size: Optional[str] = Field(default=None)
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+
+    @field_validator("industries")
+    def validate_industries(cls, v):
+        return check_company_industries(v)
+
+    @field_validator("industry")
+    def validate_industry(cls, v):
+        return check_industry(v)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 

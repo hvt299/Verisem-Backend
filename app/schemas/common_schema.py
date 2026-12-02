@@ -84,6 +84,7 @@ class AuditAction(str, Enum):
     BLOG_CREATED = "blog_created"
     BLOG_UPDATED = "blog_updated"
     BLOG_DELETED = "blog_deleted"
+    APPLICANT_SELF_SCORE = "applicant_self_score"
 
 class ReportStatus(str, Enum):
     PENDING = "pending"

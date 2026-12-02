@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Body, Request, Response, BackgroundTasks
 from bson import ObjectId
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -23,7 +23,7 @@ from app.services.vector_engine import compress_jd_data, get_embedding
 from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
 from app.core.security import ensure_job_manager, require_hr, require_hr_or_admin, get_scope_filter, CurrentUser
 from app.middleware.rate_limit import limiter, user_key
-from app.middleware.subscription import require_tier, require_credits, charge_company_credits, refund_company_credits, refund_charged_credits
+from app.middleware.subscription import require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
 from app.services.email_service import send_interview_email
 from app.services.llm_service import generate_interview_questions
@@ -357,12 +357,12 @@ async def update_application_status(
         if getattr(update_data, "note_to_add", None): 
             update_query["$push"]["notes"] = update_data.note_to_add
 
-        if not update_query["$set"]: del update_query["$set"]
         if not update_query["$push"]: del update_query["$push"]
 
-        if not update_query:
+        if not update_query["$set"] and "$push" not in update_query:
             return {"message": "Không có dữ liệu mới nào để cập nhật"}
 
+        # A note-only update has an empty $set: keep it and stamp updated_at (COR-05)
         update_query["$set"]["updated_at"] = datetime.now(timezone.utc)
         await ApplicationRepository.update_by_query(filter_query, update_query)
         
@@ -418,18 +418,21 @@ async def update_application_status(
 
                 await NotificationRepository.create(notification)
 
+        status_changed = "status" in update_query["$set"]
         await log_action(
             actor_id=current_user.id,
             actor_role=current_user.role,
-            action=AuditAction.APPLICATION_STATUS_CHANGED,
+            action=AuditAction.APPLICATION_STATUS_CHANGED if status_changed else AuditAction.APPLICATION_NOTE_ADDED,
             target_type="application",
             target_id=app_id,
-            note=f"Đổi trạng thái ứng viên: {current_app.get('status')} -> {update_data.status.value if update_data.status else 'Giữ nguyên'}",
+            note=f"Đổi trạng thái ứng viên: {current_app.get('status')} -> {update_data.status.value if update_data.status else 'Giữ nguyên'}" if status_changed else "Thêm ghi chú cho ứng viên",
             before_state={"status": current_app.get("status")},
             after_state={"status": update_data.status.value if update_data.status else current_app.get("status")}
         )
 
         return {"status": "success", "message": "Đã cập nhật trạng thái ứng viên thành công"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -590,48 +593,93 @@ async def toggle_application_viewed(
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
     return {"status": "success", "is_viewed": payload.is_viewed}
 
+INTERVIEW_GEN_CLAIM_TTL = timedelta(minutes=2)
+
+
+async def _interview_questions_need_no_charge(request: Request, current_user: CurrentUser) -> bool:
+    """Không trừ credit khi câu hỏi đã được sinh trước đó (cache) hoặc hồ sơ không thuộc
+    phạm vi của người gọi (endpoint sẽ trả 404) — COR-11.
+
+    Lần sinh đầu tiên giữ chỗ nguyên tử bằng `ai_interview_generating_at`, nên hai request
+    đồng thời không cùng bị trừ credit: request đến sau nhận 409 và không bị trừ.
+    Chỗ giữ quá INTERVIEW_GEN_CLAIM_TTL (request trước bị treo/chết) được coi là hết hạn."""
+    app_id = request.path_params.get("app_id", "")
+    if not ObjectId.is_valid(app_id):
+        return True
+    scope_filter = await get_scope_filter(current_user)
+    app_record = await ApplicationRepository.find_one({"_id": ObjectId(app_id), **scope_filter})
+    if not app_record or app_record.get("ai_interview_questions"):
+        return True
+
+    now = datetime.now(timezone.utc)
+    claimed = await ApplicationRepository.update_custom(
+        {
+            "_id": ObjectId(app_id), **scope_filter,
+            "ai_interview_questions": {"$in": [None, []]},
+            "$or": [
+                {"ai_interview_generating_at": {"$exists": False}},
+                {"ai_interview_generating_at": None},
+                {"ai_interview_generating_at": {"$lt": now - INTERVIEW_GEN_CLAIM_TTL}},
+            ],
+        },
+        {"$set": {"ai_interview_generating_at": now}},
+    )
+    if not claimed:
+        raise HTTPException(status_code=409, detail="Câu hỏi phỏng vấn đang được tạo, vui lòng thử lại sau giây lát.")
+    return False
+
 @router.get("/applications/{app_id}/ai-interview", dependencies=[Depends(require_hr_or_admin)])
 async def get_ai_interview_questions(
-    app_id: str, 
+    app_id: str,
     request: Request,
     current_user: CurrentUser = Depends(require_hr_or_admin),
     scope_filter: dict = Depends(get_scope_filter),
-    # LƯU Ý: CẤM XÓA VĨNH VIỄN ĐOẠN NÀY
-    _ = Depends(require_credits(action_type="AI_INTERVIEW_GEN"))
+    # LƯU Ý: CẤM XÓA VĨNH VIỄN ĐOẠN NÀY (vẫn là cổng trừ credit; chỉ bỏ qua khi đã có cache)
+    _ = Depends(require_credits_unless(action_type="AI_INTERVIEW_GEN", no_charge_needed=_interview_questions_need_no_charge))
 ):
     filter_query = {"_id": ObjectId(app_id), **scope_filter}
     app_record = await ApplicationRepository.find_one(filter_query)
     if not app_record:
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
         
-    await ensure_job_manager(app_record.get("job_id"), current_user)
-
     existing_questions = app_record.get("ai_interview_questions")
     if existing_questions:
+        await ensure_job_manager(app_record.get("job_id"), current_user)
         return {"status": "success", "data": existing_questions}
 
-    cv_id = app_record.get("cv_snapshot", {}).get("cv_document_id")
-    job_id = app_record.get("job_id")
-
-    cv_record = await CVRepository.get_by_id(cv_id)
-    job_record = await JobRepository.get_by_id(job_id)
-
-    if not cv_record or not job_record:
-        raise HTTPException(status_code=400, detail="Dữ liệu CV hoặc JD không tồn tại để sinh câu hỏi")
-
-    cv_text = cv_record.get("raw_text", "")
-    jd_text = job_record.get("jd_search_text", "")
-
+    # From here on this request holds the generation claim (ai_interview_generating_at):
+    # release it on every exit, and refund whatever was charged if no questions are produced.
     try:
-        questions = await generate_interview_questions(cv_text, jd_text)
-    except Exception:
-        questions = None
+        await ensure_job_manager(app_record.get("job_id"), current_user)
 
-    if not questions:
+        cv_id = app_record.get("cv_snapshot", {}).get("cv_document_id")
+        job_id = app_record.get("job_id")
+
+        cv_record = await CVRepository.get_by_id(cv_id)
+        job_record = await JobRepository.get_by_id(job_id)
+
+        if not cv_record or not job_record:
+            raise HTTPException(status_code=400, detail="Dữ liệu CV hoặc JD không tồn tại để sinh câu hỏi")
+
+        cv_text = cv_record.get("raw_text", "")
+        jd_text = job_record.get("jd_search_text", "")
+
+        try:
+            questions = await generate_interview_questions(cv_text, jd_text)
+        except Exception:
+            questions = None
+
+        if not questions:
+            raise HTTPException(status_code=500, detail="AI đang bận, không thể sinh câu hỏi lúc này. Credit đã được hoàn lại.")
+    except BaseException:
+        await ApplicationRepository.update_by_query(filter_query, {"$unset": {"ai_interview_generating_at": ""}})
         await refund_charged_credits(request, current_user)
-        raise HTTPException(status_code=500, detail="AI đang bận, không thể sinh câu hỏi lúc này. Credit đã được hoàn lại.")
+        raise
 
-    await ApplicationRepository.update_by_query(filter_query, {"$set": {"ai_interview_questions": questions, "updated_at": datetime.now(timezone.utc)}})
+    await ApplicationRepository.update_by_query(filter_query, {
+        "$set": {"ai_interview_questions": questions, "updated_at": datetime.now(timezone.utc)},
+        "$unset": {"ai_interview_generating_at": ""},
+    })
 
     return {"status": "success", "data": questions}
 
