@@ -1,5 +1,32 @@
+"""
+==============================================================================
+WARNING: DEMO / UI-ONLY SEED. THE SCORES THIS SCRIPT WRITES ARE FAKE.
+==============================================================================
+(formerly scripts/seed_cvs_and_applications.py)
+
+- It writes the hand-made `target_score` from data/benchmark_case_study.json
+  straight into `applications.ai_score.total_score` and copies the dataset's
+  `score_breakdown`. Nothing goes through the scoring engine.
+- It first DELETES ALL documents in `applications`, `cvs` and `cover_letters`.
+
+Never run it against the production database, and never use data it produced
+for the evaluation in Chapter 4 (see experiments/ for the real benchmark).
+
+It refuses to run unless the environment variable I_KNOW_SCORES_ARE_FAKE=1
+is set, e.g. (PowerShell):  $env:I_KNOW_SCORES_ARE_FAKE = "1"
+==============================================================================
+"""
 import os
 import sys
+
+CONFIRM_ENV = "I_KNOW_SCORES_ARE_FAKE"
+if os.environ.get(CONFIRM_ENV) != "1":
+    sys.stderr.write(
+        f"Refusing to run: this script writes FAKE AI scores and wipes applications/cvs/cover_letters.\n"
+        f"Set {CONFIRM_ENV}=1 if you really want demo-only data on a NON-production database.\n"
+    )
+    sys.exit(2)
+
 import json
 import asyncio
 from datetime import datetime, timezone, timedelta
