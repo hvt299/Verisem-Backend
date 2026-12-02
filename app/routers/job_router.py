@@ -5,7 +5,7 @@ from bson import ObjectId
 
 from app.core.security import ensure_job_manager, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter
 from app.middleware.subscription import get_company_plan_features, require_tier
-from app.database.config import Collections
+from app.database.config import Collections, db_instance
 from app.schemas.job_schema import JobCreateEnterprise, JobResponse
 from app.schemas.common_schema import JobStatus, UserRole, CompanyStatus, AuditAction
 from app.repositories.job_repository import JobRepository
@@ -14,6 +14,8 @@ from app.repositories.application_repository import ApplicationRepository
 from app.repositories.cv_repository import CVRepository
 
 from app.services.nlp_engine import score_cv
+from app.services.ai_scoring_service import build_scoring_input
+from app.services.industry_codes import ensure_valid_industries
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
@@ -51,23 +53,7 @@ async def rescore_all_applications_for_job(job_id: str, jd_data: dict, current_u
         if not cv_record:
             continue
             
-        raw_text = cv_record.get("raw_text", "")
-        top_sentences = get_top_contributing_sentences(raw_text, jd_search_text)
-            
-        cv_data_for_scoring = {
-            "raw_text": raw_text,
-            "word_count": len((raw_text or "").split()),
-            "skills": cv_record.get("extracted_skills", []),
-            "years_of_experience": cv_record.get("candidate_info", {}).get("years_of_experience", 0),
-            "skill_experience": cv_record.get("candidate_info", {}).get("skill_experience", {}),
-            "education_level": cv_record.get("candidate_info", {}).get("education_level", "Không đề cập"),
-            "job_hops": cv_record.get("candidate_info", {}).get("job_hops", 1),
-            "gap_months": cv_record.get("candidate_info", {}).get("gap_months", 0),
-            "cv_vector": cv_record.get("cv_vector_ref", []),
-            "fraud_analysis": cv_record.get("candidate_info", {}).get("fraud_analysis", {}),
-            "top_sentences": top_sentences
-        }
-        
+        cv_data_for_scoring = build_scoring_input(cv_record, jd_search_text)
         new_score = score_cv(cv_data_for_scoring, jd_data)
         app_id = app.get("_id") or app.get("id")
         await ApplicationRepository.update_by_query({"_id": ObjectId(app_id)}, {"$set": {"ai_score": new_score}})
@@ -116,6 +102,7 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
     if not job_dict.get("industry") or job_dict["industry"] == "other":
         company_industries = company.get("industries", ["other"])
         job_dict["industry"] = company_industries[0] if company_industries else "other"
+    ensure_valid_industries([job_dict["industry"]])
 
     compressed_jd = compress_jd_data(job_dict)
     jd_vector = await get_embedding(compressed_jd)
@@ -237,6 +224,7 @@ async def update_job(
             if company_data:
                 company_industries = company_data.get("industries", ["other"])
                 update_data["industry"] = company_industries[0] if company_industries else "other"
+    ensure_valid_industries([update_data.get("industry")])
 
     compressed_jd = compress_jd_data(update_data)
     

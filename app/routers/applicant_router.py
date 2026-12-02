@@ -8,7 +8,7 @@ from app.services.domain.subscription_service import SubscriptionService, OWNER_
 from app.core.security import get_current_user, CurrentUser
 from app.database.config import Collections
 from app.repositories.applicant_profile_repository import ApplicantProfileRepository
-from app.schemas.common_schema import UserRole, JobStatus, ApplicationStatus, ApplicationSource, NotificationReadStatus, NotificationType, NotificationActorType, NotificationActionType
+from app.schemas.common_schema import UserRole, JobStatus, ApplicationStatus, ApplicationSource, NotificationReadStatus, NotificationType, NotificationActorType, NotificationActionType, AuditAction
 from app.schemas.user_interaction_schema import SavedCompanyCreate, MatchingPreferencesCreate, MatchingPreferencesUpdate
 from app.repositories.job_repository import JobRepository
 from app.repositories.application_repository import ApplicationRepository
@@ -24,6 +24,7 @@ from app.services.analytics_service import AnalyticsService
 from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv
 from app.services.vector_engine import compress_cv_data, get_cv_embeddings, get_top_contributing_sentences
 from app.services.document_forensics import detect_hidden_text
+from app.services.ai_scoring_service import build_scoring_input
 from app.middleware.rate_limit import limiter, user_key
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url
 from typing import Optional
@@ -40,32 +41,7 @@ async def require_applicant(current_user: CurrentUser = Depends(get_current_user
     return current_user
 
 def _prepare_cv_for_scoring(cv_doc: dict, job: dict) -> dict:
-    raw_text = cv_doc.get("raw_text", "")
-    top_sentences = get_top_contributing_sentences(raw_text, job.get("jd_search_text", ""))
-    
-    raw_skills = cv_doc.get("extracted_skills", [])
-    normalized_skills = []
-    for sk in raw_skills:
-        if isinstance(sk, dict):
-            name = sk.get("name") or sk.get("skill") or sk.get("title")
-            if name:
-                normalized_skills.append(name.strip())
-        elif isinstance(sk, str) and sk.strip():
-            normalized_skills.append(sk.strip())
-
-    return {
-        "raw_text": raw_text,
-        "word_count": len((raw_text or "").split()),
-        "skills": normalized_skills,
-        "years_of_experience": cv_doc.get("candidate_info", {}).get("years_of_experience", 0),
-        "skill_experience": cv_doc.get("candidate_info", {}).get("skill_experience", {}),
-        "education_level": cv_doc.get("candidate_info", {}).get("education_level", "Không đề cập"),
-        "job_hops": cv_doc.get("candidate_info", {}).get("job_hops", 1),
-        "gap_months": cv_doc.get("candidate_info", {}).get("gap_months", 0),
-        "cv_vector": cv_doc.get("cv_vector_ref", []),
-        "fraud_analysis": cv_doc.get("candidate_info", {}).get("fraud_analysis", {}),
-        "top_sentences": top_sentences
-    }
+    return build_scoring_input(cv_doc, job.get("jd_search_text", ""))
 
 @router.get("/jobs")
 async def list_open_jobs():
@@ -521,7 +497,7 @@ async def self_score_cv(
     
     scores_today = await AuditRepository.count_documents({
         "actor_id": current_applicant.id,
-        "action": "APPLICANT_SELF_SCORE",
+        "action": AuditAction.APPLICANT_SELF_SCORE.value,
         "created_at": {"$gte": start_of_day}
     })
     
@@ -550,7 +526,7 @@ async def self_score_cv(
     await log_action(
         actor_id=current_applicant.id,
         actor_role=current_applicant.role,
-        action="APPLICANT_SELF_SCORE",
+        action=AuditAction.APPLICANT_SELF_SCORE.value,
         target_type="job",
         target_id=payload.job_id,
         note="Ứng viên dùng tính năng chấm điểm AI thử"
@@ -559,7 +535,9 @@ async def self_score_cv(
     return {
         "status": "success", 
         "message": "Tính điểm dự kiến thành công",
-        "ai_score": scoring_result
+        "ai_score": scoring_result,
+        # Forensics findings live on the CV document, not in ai_score (COR-13)
+        "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {}
     }
 
 @router.delete("/library/{cv_id}")

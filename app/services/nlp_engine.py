@@ -4,6 +4,7 @@ from typing import Dict, List, Tuple
 import logging
 from datetime import datetime
 import math
+import unicodedata
 
 import pdfplumber
 import docx
@@ -48,6 +49,12 @@ DEFAULT_SYSTEM_SETTINGS = {
         "labor": (0.30, 0.10, 0.50, 0.10, 0.50),
         "driver": (0.40, 0.05, 0.45, 0.10, 0.50),
         "design": (0.45, 0.25, 0.20, 0.10, 0.60),
+        "consulting": (0.35, 0.30, 0.25, 0.10, 0.55),
+        "hospitality": (0.25, 0.35, 0.30, 0.10, 0.70),
+        "media_publishing": (0.35, 0.35, 0.20, 0.10, 0.70),
+        "realestate": (0.30, 0.35, 0.25, 0.10, 0.75),
+        "translation": (0.35, 0.25, 0.20, 0.20, 0.55),
+        "other": (0.40, 0.30, 0.20, 0.10, 0.50),
         "default": (0.40, 0.30, 0.20, 0.10, 0.50)
     },
     "action_costs": {
@@ -185,8 +192,26 @@ def extract_skills(text: str, industry: str = "all") -> List[str]:
 
     return sorted(list(found))
 
+# PDF text extraction sometimes wraps an e-mail address onto the next line
+# ("...@gmail.co\nm", "...@gmai\nl.com"). Re-join it only when the part before the
+# break is not already a complete address with a common TLD, and the joined result is.
+_COMMON_EMAIL_TLDS = {"com", "vn", "net", "org", "edu", "gov", "io", "info", "me", "dev", "ai", "app", "biz", "asia"}
+_EMAIL_FULL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}")
+_BROKEN_EMAIL_RE = re.compile(r"([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]*)[ \t]*\r?\n[ \t]*([a-z0-9.-]{1,15})(?=\s|$)")
+
+def _has_common_tld(address: str) -> bool:
+    return bool(_EMAIL_FULL_RE.fullmatch(address)) and address.rsplit(".", 1)[-1].lower() in _COMMON_EMAIL_TLDS
+
+def _join_broken_emails(text: str) -> str:
+    def fix(m):
+        head, tail = m.group(1), m.group(2)
+        if _has_common_tld(head) or not _has_common_tld(head + tail):
+            return m.group(0)
+        return head + tail
+    return _BROKEN_EMAIL_RE.sub(fix, text or "")
+
 def extract_basic_info(text: str) -> Dict:
-    email = re.search(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b", text)
+    email = re.search(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b", _join_broken_emails(text))
     phone_match = re.search(r"(?:\+84|0)(?:[ .-]?\d){9,10}", text)
     phone = None
     if phone_match:
@@ -564,6 +589,58 @@ def calculate_hop_penalty(cv_yoe: float, job_hops: int) -> float:
     k = -5.0
     return p_max / (1 + math.exp(-k * (tenure - x_0)))
 
+# ==========================================
+# LANGUAGE / CERTIFICATION KNOCK-OUT MATCHING
+# ==========================================
+# Canonical language -> names (vi/en) and certificates that prove it.
+LANGUAGE_ALIASES = {
+    "english": ["english", "tiếng anh", "anh văn", "anh ngữ", "ielts", "toeic", "toefl", "cambridge english", "pte academic"],
+    "japanese": ["japanese", "tiếng nhật", "nhật ngữ", "jlpt", "nat-test"],
+    "korean": ["korean", "tiếng hàn", "hàn ngữ", "topik"],
+    "chinese": ["chinese", "mandarin", "tiếng trung", "tiếng hoa", "trung văn", "hsk"],
+    "french": ["french", "tiếng pháp", "pháp văn", "delf", "dalf"],
+    "german": ["german", "tiếng đức", "goethe-zertifikat", "testdaf"],
+    "russian": ["russian", "tiếng nga"],
+    "spanish": ["spanish", "tiếng tây ban nha", "dele"],
+    "thai": ["thai", "tiếng thái"],
+    "vietnamese": ["vietnamese", "tiếng việt"],
+}
+_CERT_STOPWORDS = {"certified", "certification", "certificate", "chứng", "chỉ", "of", "the", "and", "in", "-", ":"}
+
+def _norm_text(text: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(text or "")).lower()).strip()
+
+def _items_text(items) -> str:
+    items = items or []
+    return _norm_text(" | ".join(i.get("name", "") if isinstance(i, dict) else str(i) for i in items))
+
+def _has_phrase(phrase: str, text: str) -> bool:
+    return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+
+def _canonical_languages(text: str) -> set:
+    return {canon for canon, aliases in LANGUAGE_ALIASES.items() if any(_has_phrase(a, text) for a in aliases)}
+
+def _language_present(jd_name: str, cv_langs: str, cv_certs: str, cv_text: str) -> bool:
+    wanted = _canonical_languages(_norm_text(jd_name))
+    evidence = " | ".join((cv_langs, cv_certs, cv_text))
+    if not wanted:  # language not in the alias table: fall back to the literal name
+        return _has_phrase(_norm_text(jd_name), evidence)
+    return wanted <= _canonical_languages(evidence)
+
+def _certification_present(jd_name: str, cv_certs: str, cv_text: str) -> bool:
+    name = _norm_text(jd_name)
+    if not name:
+        return True
+    evidence = cv_certs + " | " + cv_text
+    base = _norm_text(re.sub(r"\([^)]*\)", " ", name))
+    acronyms = [_norm_text(a) for a in re.findall(r"\(([^)]+)\)", name)]
+    if any(_has_phrase(p, evidence) for p in [name, base, *acronyms] if p):
+        return True
+    # Every significant word of the required certificate appears in the CV's certificate list
+    tokens = [t for t in re.findall(r"[\w+#.]+", base) if t not in _CERT_STOPWORDS]
+    cert_tokens = set(re.findall(r"[\w+#.]+", cv_certs))
+    return bool(tokens) and all(t in cert_tokens for t in tokens)
+
 def score_cv(cv_data: dict, jd_data: dict) -> dict:
     industry = jd_data.get("industry") or "all"
     
@@ -666,20 +743,18 @@ def score_cv(cv_data: dict, jd_data: dict) -> dict:
         if isinstance(req, dict) and req.get("is_knockout") and req.get("name") in missing_required_skills:
             missing_knockouts.append(req.get("name"))
 
-    raw_langs = cv_data.get("languages", [])
-    cv_langs_text = " ".join(l.get("name", "") if isinstance(l, dict) else str(l) for l in raw_langs).lower()
+    cv_langs_text = _items_text(cv_data.get("languages"))
+    cv_certs_text = _items_text(cv_data.get("certifications"))
+    cv_text_norm = _norm_text(cv_raw_text)
+
     for lang in jd_data.get("languages", []):
         if isinstance(lang, dict) and lang.get("is_knockout"):
-            lang_name = lang.get("name", "").lower()
-            if lang_name not in cv_langs_text:
+            if not _language_present(lang.get("name", ""), cv_langs_text, cv_certs_text, cv_text_norm):
                 missing_knockouts.append(lang.get("name"))
 
-    raw_certs = cv_data.get("certifications", [])
-    cv_certs_text = " ".join(c.get("name", "") if isinstance(c, dict) else str(c) for c in raw_certs).lower()
     for cert in jd_data.get("required_certifications", []):
         if isinstance(cert, dict) and cert.get("is_knockout"):
-            cert_name = cert.get("name", "").lower()
-            if cert_name not in cv_certs_text:
+            if not _certification_present(cert.get("name", ""), cv_certs_text, cv_text_norm):
                 missing_knockouts.append(cert.get("name"))
 
     if missing_knockouts:

@@ -70,10 +70,10 @@ class BaseRepository:
         return result.modified_count
 
     @classmethod
-    async def update_custom(cls, query: dict, update_data: dict, include_deleted: bool = False) -> int:
+    async def update_custom(cls, query: dict, update_data: dict, include_deleted: bool = False, upsert: bool = False) -> int:
         db = get_db()
         query = cls._apply_soft_delete(query, include_deleted)
-        result = await db[cls.collection_name].update_one(query, update_data)
+        result = await db[cls.collection_name].update_one(query, update_data, upsert=upsert)
         return result.modified_count
         
     @classmethod

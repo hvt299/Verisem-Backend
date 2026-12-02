@@ -2,6 +2,7 @@
 environment variable the code reads is documented in .env.example.
 backups/ (hand-made demo data, used by experiments/) is versioned on purpose.
 """
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -52,3 +53,29 @@ def test_env_example_lists_every_variable_with_empty_values():
     keys = _example_keys()
     assert used - keys.keys() == set(), f"missing in .env.example: {sorted(used - keys.keys())}"
     assert {k: v for k, v in keys.items() if v} == {}, "values must be empty in .env.example"
+
+
+def test_every_app_module_is_used():
+    """Dead modules (never imported anywhere) must not accumulate in app/."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    sources = {p: p.read_text(encoding="utf-8") for p in root.glob("app/**/*.py")}
+    sources.update({p: p.read_text(encoding="utf-8") for p in root.glob("scripts/*.py")})
+    unused = []
+    for path in sources:
+        rel = path.relative_to(root).as_posix()
+        if path.name in ("__init__.py", "main.py") or not rel.startswith("app/"):
+            continue
+        word = re.compile(rf"\b{re.escape(path.stem)}\b")
+        if not any(word.search(text) for other, text in sources.items() if other != path):
+            unused.append(rel)
+    assert unused == []
+
+
+def test_tests_never_see_real_secrets():
+    """conftest must neutralise .env / .env.local (env.py loads .env.local with override=True)."""
+    import app.core.env  # noqa: F401  (runs the loaders)
+    from app.services import llm_service
+
+    assert llm_service.client is None and not os.environ.get("GEMINI_API_KEY")
+    assert os.environ["MONGO_URL"].startswith("mongodb://127.0.0.1:1/")

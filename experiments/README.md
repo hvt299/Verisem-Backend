@@ -18,7 +18,8 @@ never write anything.
   their designed `target_score` (the relevance labels). Grades: 3 if ≥ 85, 2 if 70–84,
   1 if 50–69, 0 otherwise.
 - `data/benchmark_job_ids_mapping.json`, `data/system_settings/`, `data/skills/`.
-- **DB snapshot** (`jobs.json`, `cvs.json`, `applications.json`), pulled from the current
+- **DB snapshot** (`jobs.json`, `cvs.json`, `applications.json`; the backup contains every
+  collection of the database, including `system_settings`), pulled from the current
   database by `scripts/backup_collections.py` (read-only: it only runs `find`). It holds the
   stored BGE-M3 vectors and the scores the engine computed. By default the scripts use the
   **newest** `backups/backup_*_YYYYMMDD_HHMMSS/` folder; another folder can be given with
@@ -51,14 +52,28 @@ numbers are reproduced (snapshot-dependent checks are skipped when no snapshot i
 venv\Scripts\python.exe -m pytest tests\test_experiments.py
 ```
 
-## Reference results (code at commit `5833874`)
+## Reference results
 
-Snapshot `backup_pre_reset_20261202_162157` (02/12/2026; 5 benchmark jobs, 50 CVs,
-50 applications). It gives output identical to the earlier `backup_pre_reset_20261123_111119`
-used when Chapter 4 was first written.
+Snapshot `backup_pre_reset_20261202_194507` (02/12/2026, full backup of 24 collections;
+5 benchmark jobs, 50 CVs, 50 applications; 26 industry weight profiles, 6 of them added to
+the database on 02/12/2026). Taken after the one-off industry-code fix of 02/12/2026 (the
+script was removed afterwards; see git history):
+the finance benchmark job changed from `accounting_auditing` (a code with no weight profile,
+so the engine used the `default` profile, alpha 0.5) to `finance` (alpha 0.45), its 10
+applications were re-scored (9 of them −0.19 to −0.41 points, ranking unchanged), and 262
+skills got the underscore industry codes (e.g. `customerservice` → `customer_service`).
+
+Snapshot `backup_pre_reset_20261202_210928` (02/12/2026) is the same data after
+`scripts/reembed_hashed_jobs.py` replaced the 131 hash-projection vectors of demo jobs with
+real BGE-M3 embeddings (now 211/211 real). The 5 benchmark jobs, CVs and applications are
+byte-identical, so every result below is unchanged on it.
 
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
-  P@5 0.920, ρ 0.981. BGE-M3 dense alone: NDCG@5 0.731.
+  P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,
+  `backup_pre_reset_20261202_162157` and `backup_pre_reset_20261123_111119`, the last one
+  used when Chapter 4 was first written). BGE-M3 dense alone: NDCG@5 0.731.
+  Hybrid S_nlp: NDCG@5 0.950, ρ 0.937 (earlier snapshots: 0.951 and 0.944, because of the
+  alpha of the finance job).
 - `recompute.py`: `pairs 50 identical(±0.05) 50`, i.e. the current engine reproduces every
   stored score.
 - `foren_exp.py`: configuration A detects 0/30 manipulated CVs; configuration B 5/30
@@ -76,5 +91,7 @@ numbers differ, update this section and `REFERENCE_SNAPSHOTS` in `tests/test_exp
   CV, and otherwise by the candidate's phone number found in the CV text. The fallback is
   needed because the e-mail regex mis-reads e-mails broken across lines in 4/50 PDFs.
 - The labels were designed by the authors (see the bias discussion in Sections 4.1 and 4.4).
-- `scripts/seed_demo_ui_only.py` writes the designed `target_score` directly as the AI score.
-  Data produced by that script must **not** be used with these experiments.
+- The former demo seed `scripts/seed_demo_ui_only.py` (removed; see git history) wrote the
+  designed `target_score` directly as the AI score. Data produced by it must **not** be used
+  with these experiments; the scores in the snapshot above come from the scoring engine
+  (`recompute.py` reproduces all 50).

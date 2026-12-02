@@ -22,7 +22,8 @@ class CompanyCreate(BaseModel):
             return ["other"]
         if len(v) > 3:
             raise ValueError("Chỉ được chọn tối đa 3 ngành nghề cho một công ty.")
-        return v
+        from app.services.industry_codes import check_company_industries
+        return check_company_industries(v)
     website: Optional[str] = None
     
     location: Optional[LocationDetail] = None 
