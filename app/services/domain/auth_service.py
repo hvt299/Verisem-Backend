@@ -481,7 +481,9 @@ class AuthService:
     @staticmethod
     async def merge_ghost_profiles(user_id: str, email: str):
         try:
-            ghost_cvs = await CVRepository.find_all({"candidate_info.email": email, "owner_user_id": {"$ne": user_id}}, limit=None)
+            # find_many returns formatted documents ("id"); limit=0 = no limit. HR-sourced applications
+            # reference the CV through cv_snapshot.cv_document_id (cv_id only on applicant uploads).
+            ghost_cvs = await CVRepository.find_many({"candidate_info.email": email, "owner_user_id": {"$ne": user_id}}, limit=0)
             if not ghost_cvs:
                 return
 
@@ -489,7 +491,9 @@ class AuthService:
                 cv_id = str(cv.get("id"))
                 await CVRepository.update(cv_id, {"owner_user_id": user_id})
 
-                ghost_apps = await ApplicationRepository.find_all({"cv_id": cv_id, "source": ApplicationSource.HR_SOURCED.value}, limit=None)
+                ghost_apps = await ApplicationRepository.find_many(
+                    {"$or": [{"cv_id": cv_id}, {"cv_snapshot.cv_document_id": cv_id}],
+                     "source": ApplicationSource.HR_SOURCED.value}, limit=0)
                 for app in ghost_apps:
                     await ApplicationRepository.update(str(app.get("id")), {"applicant_user_id": user_id})
 

@@ -11,19 +11,15 @@ from app.schemas.common_schema import JobStatus, UserRole, CompanyStatus, AuditA
 from app.repositories.job_repository import JobRepository
 from app.repositories.company_repository import CompanyRepository
 from app.repositories.application_repository import ApplicationRepository
-from app.repositories.cv_repository import CVRepository
 
-from app.services.nlp_engine import score_cv
-from app.services.ai_scoring_service import build_scoring_input
 from app.services.industry_codes import ensure_valid_industries
+from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
 from app.middleware.rate_limit import limiter, user_key, company_key
 from app.core.html_sanitizer import sanitize_rich_html
 from fastapi import Request, Response
-import os
-import httpx
 from app.core.security import ensure_job_manager, require_qstash_signature
 from pydantic import BaseModel
 
@@ -31,35 +27,6 @@ RICH_TEXT_JOB_FIELDS = ("description", "requirements", "benefits", "other_info")
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["Job Management & Ranking"])
 
-QSTASH_TOKEN = os.getenv("QSTASH_TOKEN", "")
-QSTASH_URL = os.getenv("QSTASH_URL", "https://qstash-eu-central-1.upstash.io")
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
-
-async def rescore_all_applications_for_job(job_id: str, jd_data: dict, current_user: CurrentUser = Depends(require_hr)):
-    await ensure_job_manager(job_id, current_user)
-    db = db_instance.db
-    jd_search_text = jd_data.get("jd_search_text", "")
-    
-    # Sử dụng MongoDB cursor stream thay vì load all vào RAM tránh OOM
-    cursor = db[Collections.APPLICATIONS].find({"job_id": job_id})
-    processed_count = 0
-    
-    async for app in cursor:
-        cv_id = app.get("cv_snapshot", {}).get("cv_document_id")
-        if not cv_id:
-            continue
-            
-        cv_record = await CVRepository.get_by_id(cv_id)
-        if not cv_record:
-            continue
-            
-        cv_data_for_scoring = build_scoring_input(cv_record, jd_search_text)
-        new_score = score_cv(cv_data_for_scoring, jd_data)
-        app_id = app.get("_id") or app.get("id")
-        await ApplicationRepository.update_by_query({"_id": ObjectId(app_id)}, {"$set": {"ai_score": new_score}})
-        processed_count += 1
-        
-    print(f"Background Task Hoàn tất: Đã chấm lại {processed_count} CV cho Job {job_id}")
 
 @router.post("/")
 @limiter.limit("30/minute", key_func=user_key)
@@ -257,31 +224,18 @@ async def update_job(
     max_rescores = features.get("max_rescores_per_job", 2)
     current_rescores = existing_job.get("rescore_count", 0)
 
+    # Within the plan's re-scoring quota: queue the re-scoring (QStash, or a background task as
+    # fallback). Over the quota: the JD is saved but the existing scores are kept (COR-01).
     if current_rescores < max_rescores:
-        # Cập nhật số lần rescore ngầm
         await JobRepository.update_custom({"_id": ObjectId(job_id)}, {"$inc": {"rescore_count": 1}})
-        
-        if QSTASH_TOKEN:
-            try:
-                target_webhook_url = f"{BACKEND_URL}/api/v1/jobs/internal/webhook/rescore"
-                async with httpx.AsyncClient() as client:
-                    await client.post(
-                    f"{QSTASH_URL}{target_webhook_url}",
-                    headers={
-                        "Authorization": f"Bearer {QSTASH_TOKEN}",
-                        "Content-Type": "application/json"
-                    },
-                    json={"job_id": job_id}
-                )
-            except Exception as e:
-                print(f"[QStash Error] Không thể gửi lệnh rescore cho job {job_id}: {e}")
+        mode = await enqueue_rescore(job_id, background_tasks)
+        message = "Cập nhật JD thành công. Hệ thống đã đưa tác vụ chấm lại CV vào hàng đợi."
     else:
-        background_tasks.add_task(rescore_all_applications_for_job, job_id, update_data)
+        mode = "quota_exceeded"
+        message = (f"Cập nhật JD thành công. Chiến dịch đã dùng hết {max_rescores} lượt chấm lại tự động "
+                   "của gói cước, điểm hiện tại của ứng viên được giữ nguyên.")
 
-    return {
-        "status": "success", 
-        "message": "Cập nhật JD thành công. Hệ thống đã đưa tác vụ chấm lại CV vào hàng đợi Serverless."
-    }
+    return {"status": "success", "message": message, "rescore": mode}
 
 @router.delete("/{job_id}", dependencies=[Depends(require_hr)])
 async def delete_job(job_id: str, current_user: CurrentUser = Depends(require_hr), scope_filter: dict = Depends(get_scope_filter)):
@@ -529,10 +483,9 @@ async def manual_rescore_job(
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy Job")
         
-    # Queue the rescore task
-    background_tasks.add_task(rescore_all_applications_for_job, job_id, job, current_user)
-    
-    return {"status": "success", "message": "Đã đưa tác vụ chấm lại toàn bộ CV vào hàng đợi. Vui lòng đợi trong giây lát."}
+    mode = await enqueue_rescore(job_id, background_tasks)
+    return {"status": "success", "message": "Đã đưa tác vụ chấm lại toàn bộ CV vào hàng đợi. Vui lòng đợi trong giây lát.",
+            "rescore": mode}
 
 class RescoreWebhookPayload(BaseModel):
     job_id: str
@@ -540,14 +493,11 @@ class RescoreWebhookPayload(BaseModel):
 @router.post("/internal/webhook/rescore", dependencies=[Depends(require_qstash_signature)], include_in_schema=False)
 async def webhook_rescore_job(payload: RescoreWebhookPayload):
     job_id = payload.job_id
-    
-    jd_data = await JobRepository.get_by_id(job_id)
-    if not jd_data:
+    if not ObjectId.is_valid(job_id) or not await JobRepository.get_by_id(job_id):
         return {"status": "ignored", "message": "Job không còn tồn tại"}
-        
-    await rescore_all_applications_for_job(job_id, jd_data)
-    
-    return {"status": "success", "message": f"Đã chấm lại toàn bộ CV cho Job {job_id}"}
+
+    count = await rescore_job_applications(job_id)
+    return {"status": "success", "message": f"Đã chấm lại {count} CV cho Job {job_id}"}
 from pydantic import BaseModel
 class AssignJobRequest(BaseModel):
     hr_user_ids: List[str]

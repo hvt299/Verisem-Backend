@@ -8,7 +8,9 @@ never write anything.
 |---|---|---|
 | `rank_exp.py` | 4.2.1 Ranking quality vs. baselines | NDCG@3/5, MRR, P@3/5 and Spearman ρ for Keyword match, TF-IDF, BM25, Verisem sparse, BGE-M3 dense, hybrid S_nlp and the full Verisem score (5 JDs × 50 labelled CVs) |
 | `conf_exp.py` | 4.2.2 Context-aware verification | Distribution of skill confidences per relevance grade; CV / JD lengths |
-| `foren_exp.py` | 4.2.3 Document forensics | Detection on 40 generated PDFs (10 clean + 5 × 6 manipulation types), config A = code as deployed, config B = skill dictionary loaded |
+| `foren_exp.py` | 4.2.3 Document forensics | Detection on the 50 real benchmark PDFs (clean) and 50 manipulated copies built from them in memory (one manipulation each, 6 types: 9/9/8/8/8/8). A = legacy module as deployed, B = legacy module with the skill dictionary, C = upgraded module (P2-1) |
+| `make_forensics_set.py` | 4.2.3 (and the UI demo) | Builds the 50 manipulated copies; when run directly, writes them to `../cv-pdf-forensics/` with a `manifest.json`. Each copy gets the e-mail `j<job>cv<nn>@forensics.example` |
+| `legacy_document_forensics.py` | — | Frozen copy of the forensics module as deployed (commit `5833874`), used only for configurations A and B |
 | `timing.py` | 4.3 Performance | Latency of dense scoring, sparse scoring and forensics on a 2-page PDF |
 | `recompute.py` | 4.1 / 4.4 Consistency check | Re-scores the stored CV–JD pairs with the **current** `score_cv` and compares with the scores stored in the snapshot |
 
@@ -25,7 +27,15 @@ never write anything.
   **newest** `backups/backup_*_YYYYMMDD_HHMMSS/` folder; another folder can be given with
   `VERISEM_BACKUP_DIR`. The first line of `rank_exp.py`'s output names the snapshot used.
 
-`foren_exp.py` generates its own PDFs and does not need the snapshot.
+- **The 50 benchmark PDFs** (`cv-pdf/job*/NN_*.pdf`, the files uploaded to the 5 benchmark jobs),
+  read by `foren_exp.py` and `make_forensics_set.py` from `VERISEM_CV_DIR` (default: the folder
+  `cv-pdf` next to the backend repository). `foren_exp.py` also reads `skills.json` from the snapshot.
+
+**Forensics demo CVs in the database.** The manipulated copies of job 1 CVs 01–03 may be
+uploaded into benchmark job 1 for the UI demo. `rank_exp.py` (and therefore `conf_exp.py`,
+`timing.py`, `recompute.py`) drops every CV and application whose e-mail ends with
+`@forensics.example`, so Tables 4.3, 4.4 and the 50/50 check are not affected
+(`tests/test_experiments.py::test_demo_cheat_cvs_in_the_db_do_not_change_chapter_4`).
 
 ## Running
 
@@ -40,6 +50,7 @@ $env:VERISEM_BACKUP_DIR = "D:\path\to\backup_..."   # optional: pin a specific s
 venv\Scripts\python.exe -B -I experiments\rank_exp.py
 venv\Scripts\python.exe -B -I experiments\conf_exp.py
 venv\Scripts\python.exe -B -I experiments\foren_exp.py
+venv\Scripts\python.exe -B -I experiments\make_forensics_set.py   # optional: write the 50 cheat PDFs (demo)
 venv\Scripts\python.exe -B -I experiments\timing.py
 venv\Scripts\python.exe -B -I experiments\recompute.py
 ```
@@ -76,9 +87,14 @@ byte-identical, so every result below is unchanged on it.
   alpha of the finance job).
 - `recompute.py`: `pairs 50 identical(±0.05) 50`, i.e. the current engine reproduces every
   stored score.
-- `foren_exp.py`: configuration A detects 0/30 manipulated CVs; configuration B 5/30
-  (recall 0.17), with no false positives on the 10 clean CVs.
-- `timing.py`: absolute timings depend on the machine.
+- `foren_exp.py` (02/12/2026, P2-1): A detects 0/50 manipulated CVs; B 9/50 (only the 1-pt
+  font CVs, recall 0.18); C, the upgraded module, 50/50 (precision, recall and F1 = 1.00).
+  No configuration flags any of the 50 clean CVs. The three demo CVs (job 1, 01–03: white
+  text, 1-pt font, prompt injection) are each flagged with risk 60 and penalty 20.
+  (Until 02/12/2026 this script used 40 synthetic one-page PDFs: A 0/30, B 5/30.)
+- `timing.py`: absolute timings depend on the machine. Since P2-1 the forensics analysis
+  renders each page to measure the contrast behind every span: about 63 ms (median) for the
+  2-page PDF, previously about 6 ms.
 
 If the scoring engine changes, `recompute.py` will no longer match the stored scores until the
 applications are re-scored in the database and a new snapshot is taken. Record which engine

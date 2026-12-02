@@ -108,17 +108,15 @@ def test_self_score_endpoint_does_not_penalise_vietnamese_language(client, db, m
 
 
 def test_rescore_does_not_penalise_vietnamese_language(db):
-    from app.core.security import CurrentUser
-    from app.routers.job_router import rescore_all_applications_for_job
+    from app.services.rescore_service import rescore_job_applications  # P2-2: reads the job from the DB
 
-    jd = _jd(languages=[("English", True)])
-    cv_id, app_id = ObjectId(), ObjectId()
+    job_id, cv_id, app_id = ObjectId(), ObjectId(), ObjectId()
+    run(db.jobs.insert_one({"_id": job_id, "deleted_at": None, **_jd(languages=[("English", True)])}))
     run(db.cvs.insert_one({"_id": cv_id, "deleted_at": None, **_cv(languages=["Tiếng Anh (English)"])}))
-    run(db.applications.insert_one({"_id": app_id, "job_id": "J1", "cv_snapshot": {"cv_document_id": str(cv_id)},
+    run(db.applications.insert_one({"_id": app_id, "job_id": str(job_id), "cv_snapshot": {"cv_document_id": str(cv_id)},
                                     "ai_score": {}, "deleted_at": None}))
-    hr = CurrentUser(id=str(ObjectId()), email="hr@example.com", role="hr_owner", company_id="C1")
 
-    run(rescore_all_applications_for_job("J1", jd, hr))
+    run(rescore_job_applications(str(job_id)))
 
     stored = run(db.applications.find_one({"_id": app_id}))["ai_score"]
     assert stored and not _knocked(stored)

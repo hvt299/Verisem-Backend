@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Request, Form, Response
 
 from pydantic import BaseModel, Field
@@ -259,7 +260,7 @@ async def upload_cv_to_library(
 
     fraud_result = None
     if file.filename.lower().endswith((".pdf", ".docx")):
-        fraud_result = detect_hidden_text(content, file.filename)
+        fraud_result = await asyncio.to_thread(detect_hidden_text, content, file.filename)  # CPU-bound (renders pages)
         
     cv_data = await analyze_cv_text(raw_text)
     
