@@ -38,16 +38,25 @@ async def delete_file_from_cloudinary(file_url: str) -> bool:
         if "cloudinary.com" not in file_url:
             return False
             
-        upload_part = file_url.split('/upload/')[-1]
+        # URL: .../<resource_type>/upload/[v123/]<public_id>[.<ext>]
+        # destroy() needs the real resource type ("auto" is only valid for upload):
+        # a PDF uploaded with "auto" is stored as "image", a DOCX as "raw".
+        path = urlparse(file_url).path
+        prefix, upload_part = path.split('/upload/', 1)
+        resource_type = prefix.rstrip('/').rsplit('/', 1)[-1] or "image"
         path_parts = upload_part.split('/')
-        
+
         if path_parts[0].startswith('v') and path_parts[0][1:].isdigit():
             path_parts = path_parts[1:]
-            
+
         file_path_with_ext = '/'.join(path_parts)
-        public_id = file_path_with_ext.rsplit('.', 1)[0]
-        
-        cloudinary.uploader.destroy(public_id, resource_type="auto")
+        # Raw files keep their extension in the public_id.
+        public_id = file_path_with_ext if resource_type == "raw" else file_path_with_ext.rsplit('.', 1)[0]
+
+        result = cloudinary.uploader.destroy(public_id, resource_type=resource_type, invalidate=True)
+        if (result or {}).get("result") != "ok":
+            logger.warning(f"Cloudinary không xoá được file ({resource_type}): {result}")
+            return False
         return True
     except Exception as e:
         logger.error(f"Lỗi khi xóa file Cloudinary: {e}")

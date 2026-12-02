@@ -79,6 +79,11 @@ Snapshot `backup_pre_reset_20261202_210928` (02/12/2026) is the same data after
 real BGE-M3 embeddings (now 211/211 real). The 5 benchmark jobs, CVs and applications are
 byte-identical, so every result below is unchanged on it.
 
+Snapshot `backup_pre_reset_20261203_001946` (03/12/2026) adds the 3 demo cheat CVs of job 1
+(`@forensics.example`, uploaded through the UI) and their applications; the career metrics of
+`j1cv02` were re-extracted with the timeline-based LLM step (gap 14 → 0 months). The scripts skip
+the demo domain, so every result below is unchanged on it.
+
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,
   `backup_pre_reset_20261202_162157` and `backup_pre_reset_20261123_111119`, the last one

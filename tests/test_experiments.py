@@ -23,9 +23,11 @@ PYTHON = str(_VENV_PY) if _VENV_PY.exists() else sys.executable
 # it is "finance" (alpha 0.45), which only changes the Hybrid S_nlp baseline row.
 REFERENCE_SNAPSHOTS = {"backup_pre_reset_20261123_111119", "backup_pre_reset_20261202_162157",
                        "backup_pre_reset_20261202_174509", "backup_pre_reset_20261202_194507",
-                       "backup_pre_reset_20261202_210928"}  # 210928: 131 demo-job vectors re-embedded (P0-11)
+                       "backup_pre_reset_20261202_210928",  # 210928: 131 demo-job vectors re-embedded (P0-11)
+                       "backup_pre_reset_20261203_001946"}  # 001946: + 3 demo cheat CVs (@forensics.example) in job 1
 _HYBRID_FINANCE = ["0.992", "0.950", "1.000", "1.000", "0.760", "0.937"]
-HYBRID_ROWS = {"backup_pre_reset_20261202_194507": _HYBRID_FINANCE, "backup_pre_reset_20261202_210928": _HYBRID_FINANCE}
+HYBRID_ROWS = {"backup_pre_reset_20261202_194507": _HYBRID_FINANCE, "backup_pre_reset_20261202_210928": _HYBRID_FINANCE,
+               "backup_pre_reset_20261203_001946": _HYBRID_FINANCE}
 
 
 def _newest_local_snapshot():

@@ -15,6 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.services.vector_engine import calculate_dense_score, calculate_sparse_score
 from app.services.llm_service import extract_cv_metrics_with_llm
+from app.services.career_timeline import compute_career_metrics
 
 from app.repositories.skill_repository import SkillRepository
 from app.database.config import get_db, db_instance, Collections
@@ -364,16 +365,19 @@ async def analyze_cv_text(text: str) -> Dict:
         languages = []
         certifications = []
     else:
-        final_yoe = llm_metrics.get("years_of_experience", 0.0)
+        # LLM chỉ chép mốc thời gian; các chỉ số tính bằng code để cùng một CV luôn ra cùng một kết quả.
+        career = compute_career_metrics(llm_metrics.get("work_history") or [],
+                                        llm_metrics.get("education_history") or [])
+        final_yoe = career["years_of_experience"]
         if final_yoe == 0.0 and yoe_regex > 0.0:
             final_yoe = yoe_regex
-            
+
         final_edu = llm_metrics.get("education_level", "Không đề cập")
         if final_edu == "Không đề cập" and edu_level_regex != "Không đề cập":
             final_edu = edu_level_regex
-            
-        final_job_hops = llm_metrics.get("job_hops", 1)
-        final_gap_months = llm_metrics.get("gap_months", 0)
+
+        final_job_hops = career["job_hops"]
+        final_gap_months = career["gap_months"]
         
         candidate_name = llm_metrics.get("candidate_name")
         current_job_title = llm_metrics.get("current_job_title")
