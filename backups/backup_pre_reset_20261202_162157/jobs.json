@@ -11,7 +11,7 @@
     "employment_type": "Full-time",
     "work_mode": "Hybrid",
     "headcount": 2,
-    "deadline": "2026-12-20T09:38:47.070723+00:00",
+    "deadline": "2027-01-31T16:59:59.000000+00:00",
     "probation_period": "2 tháng",
     "gender_requirement": "Không yêu cầu",
     "languages": [
@@ -133,8 +133,8 @@
       "6ad7c1d7d2623ce816f48936"
     ],
     "created_at": "2026-10-21 09:38:47.070000",
-    "updated_at": "2026-10-21 09:38:47.070000",
-    "view_count": 372,
+    "updated_at": "2026-12-02 08:25:02.872000",
+    "view_count": 376,
     "save_count": 45,
     "num_applications": 10,
     "jd_search_text": "fpt software đang tìm kiếm 02 kỹ sư fullstack cao cấp (senior fullstack engineer) để dẫn dắt kỹ thuật và phát triển hệ sinh thái phần mềm enterprise quy mô lớn cho các đối tác quốc tế tại nhật bản và bắc mỹ. bạn sẽ chịu trách nhiệm thiết kế kiến trúc hệ thống microservices, phát triển các api hiệu năng cao và xây dựng giao diện ứng dụng web mượt mà, bảo mật. - tối thiểu 4 năm kinh nghiệm phát triển phần mềm web fullstack với react.js và node.js/typescript.\n- thành thạo kiến trúc microservices, restful api và cơ sở dữ liệu quan hệ postgresql (tối ưu hóa query, index, transaction).\n- có kinh nghiệm với docker container, redis caching và triển khai hệ thống trên aws cloud.\n- tốt nghiệp đại học chuyên ngành cntt / kỹ thuật phần mềm hoặc tương đương.\n- trình độ tiếng anh giao tiếp tốt (tương đương toeic 700+ hoặc ielts 6.0+). - mức lương cạnh tranh: 35.000.000 - 55.000.000 vnđ/tháng + thưởng dự án và tháng lương 13.\n- gói bảo hiểm fpt care cao cấp cho nhân viên và người thân.\n- cơ hội onsite nhật bản, mỹ, singapore ngắn và dài hạn.\n- làm việc hybrid linh hoạt (2 ngày làm việc tại nhà/tuần).\n- môi trường làm việc chuẩn quốc tế, trang thiết bị macbook pro hiện đại.",
@@ -1177,7 +1177,7 @@
     "employment_type": "Full-time",
     "work_mode": "Office",
     "headcount": 3,
-    "deadline": "2026-12-20T09:38:47.070723+00:00",
+    "deadline": "2027-01-31T16:59:59.000000+00:00",
     "probation_period": "2 tháng",
     "gender_requirement": "Không yêu cầu",
     "languages": [
@@ -1296,7 +1296,7 @@
       "6ad7c1d7d2623ce816f4893b"
     ],
     "created_at": "2026-10-21 09:38:47.070000",
-    "updated_at": "2026-10-21 09:38:47.070000",
+    "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 350,
     "save_count": 45,
     "num_applications": 10,
@@ -2340,7 +2340,7 @@
     "employment_type": "Full-time",
     "work_mode": "Office",
     "headcount": 1,
-    "deadline": "2026-12-20T09:38:47.070723+00:00",
+    "deadline": "2027-01-31T16:59:59.000000+00:00",
     "probation_period": "2 tháng",
     "gender_requirement": "Không yêu cầu",
     "languages": [
@@ -2463,7 +2463,7 @@
       "6ad7c1d7d2623ce816f48940"
     ],
     "created_at": "2026-10-21 09:38:47.070000",
-    "updated_at": "2026-10-21 09:38:47.070000",
+    "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 352,
     "save_count": 45,
     "num_applications": 10,
@@ -3507,7 +3507,7 @@
     "employment_type": "Full-time",
     "work_mode": "Office",
     "headcount": 2,
-    "deadline": "2026-12-20T09:38:47.070723+00:00",
+    "deadline": "2027-01-31T16:59:59.000000+00:00",
     "probation_period": "2 tháng",
     "gender_requirement": "Không yêu cầu",
     "languages": [
@@ -3618,7 +3618,7 @@
       "6ad7c1d7d2623ce816f4894a"
     ],
     "created_at": "2026-10-21 09:38:47.070000",
-    "updated_at": "2026-10-21 09:38:47.070000",
+    "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 350,
     "save_count": 45,
     "num_applications": 10,
@@ -4662,7 +4662,7 @@
     "employment_type": "Full-time",
     "work_mode": "Hybrid",
     "headcount": 2,
-    "deadline": "2026-12-20T09:38:47.070723+00:00",
+    "deadline": "2027-01-31T16:59:59.000000+00:00",
     "probation_period": "2 tháng",
     "gender_requirement": "Không yêu cầu",
     "languages": [
@@ -4790,7 +4790,7 @@
       "6ad7c1d7d2623ce816f489d1"
     ],
     "created_at": "2026-10-21 09:38:47.070000",
-    "updated_at": "2026-10-21 09:38:47.070000",
+    "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 350,
     "save_count": 45,
     "num_applications": 10,
@@ -126668,7 +126668,7 @@
     ],
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
-    "view_count": 142,
+    "view_count": 144,
     "save_count": 13,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",

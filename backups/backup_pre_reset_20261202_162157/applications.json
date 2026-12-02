@@ -52,7 +52,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48935",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 0.0,
       "match_tier": "NOT_RECOMMENDED",
@@ -142,7 +142,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-12 08:45:38.597000"
+    "applied_at": "2026-11-12 08:45:38.597000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af57cb2a87880aebeee8c4a",
@@ -198,7 +199,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48935",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 10.85,
       "match_tier": "NOT_RECOMMENDED",
@@ -290,7 +291,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 08:45:38.784000"
+    "applied_at": "2026-11-12 08:45:38.784000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af57cb2a87880aebeee8c4b",
@@ -440,7 +442,8 @@
         "docker"
       ]
     },
-    "applied_at": "2026-11-12 08:45:38.952000"
+    "applied_at": "2026-11-12 08:45:38.952000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af57cb3a87880aebeee8c4c",
@@ -589,7 +592,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 08:45:39.122000"
+    "applied_at": "2026-11-12 08:45:39.122000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af57cb3a87880aebeee8c4d",
@@ -649,7 +653,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48935",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 61.69,
       "match_tier": "POTENTIAL_MATCH",
@@ -739,7 +743,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 08:45:39.297000"
+    "applied_at": "2026-11-12 08:45:39.297000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af5812da87880aebeee8c62",
@@ -791,7 +796,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48949",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 0.0,
       "match_tier": "NOT_RECOMMENDED",
@@ -874,7 +879,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-12 09:04:45.020000"
+    "applied_at": "2026-11-12 09:04:45.020000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af5812da87880aebeee8c63",
@@ -927,7 +933,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48949",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 21.1,
       "match_tier": "NOT_RECOMMENDED",
@@ -1012,7 +1018,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 09:04:45.314000"
+    "applied_at": "2026-11-12 09:04:45.314000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af5812da87880aebeee8c64",
@@ -1153,7 +1160,8 @@
         "react native"
       ]
     },
-    "applied_at": "2026-11-12 09:04:45.488000"
+    "applied_at": "2026-11-12 09:04:45.488000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af5812da87880aebeee8c65",
@@ -1287,7 +1295,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 09:04:45.661000"
+    "applied_at": "2026-11-12 09:04:45.661000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af5812da87880aebeee8c66",
@@ -1340,7 +1349,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f48949",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 59.35,
       "match_tier": "NOT_RECOMMENDED",
@@ -1427,7 +1436,8 @@
         "restful api"
       ]
     },
-    "applied_at": "2026-11-12 09:04:45.835000"
+    "applied_at": "2026-11-12 09:04:45.835000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af581fda87880aebeee8c67",
@@ -1477,7 +1487,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 7.35,
       "match_tier": "NOT_RECOMMENDED",
@@ -1567,7 +1577,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-12 09:08:13.955000"
+    "applied_at": "2026-11-12 09:08:13.955000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af581fea87880aebeee8c68",
@@ -1613,7 +1624,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 7.46,
       "match_tier": "NOT_RECOMMENDED",
@@ -1703,7 +1714,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-12 09:08:14.139000"
+    "applied_at": "2026-11-12 09:08:14.139000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af581fea87880aebeee8c69",
@@ -1856,7 +1868,8 @@
         "linux"
       ]
     },
-    "applied_at": "2026-11-12 09:08:14.313000"
+    "applied_at": "2026-11-12 09:08:14.313000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af581fea87880aebeee8c6a",
@@ -2004,7 +2017,8 @@
         "linux"
       ]
     },
-    "applied_at": "2026-11-12 09:08:14.483000"
+    "applied_at": "2026-11-12 09:08:14.483000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6af581fea87880aebeee8c6b",
@@ -2057,7 +2071,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 37.8,
       "match_tier": "NOT_RECOMMENDED",
@@ -2152,7 +2166,8 @@
         "linux"
       ]
     },
-    "applied_at": "2026-11-12 09:08:14.657000"
+    "applied_at": "2026-11-12 09:08:14.657000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272058fe2e34c5d42119c",
@@ -2208,7 +2223,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 9.04,
       "match_tier": "NOT_RECOMMENDED",
@@ -2298,7 +2313,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-22 04:39:33.628000"
+    "applied_at": "2026-11-22 04:39:33.628000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272058fe2e34c5d42119d",
@@ -2350,7 +2366,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 21.56,
       "match_tier": "NOT_RECOMMENDED",
@@ -2447,7 +2463,8 @@
         "docker"
       ]
     },
-    "applied_at": "2026-11-22 04:39:33.766000"
+    "applied_at": "2026-11-22 04:39:33.766000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272058fe2e34c5d42119e",
@@ -2594,7 +2611,8 @@
         "mongodb"
       ]
     },
-    "applied_at": "2026-11-22 04:39:33.891000"
+    "applied_at": "2026-11-22 04:39:33.891000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272068fe2e34c5d42119f",
@@ -2737,7 +2755,8 @@
         "pytorch"
       ]
     },
-    "applied_at": "2026-11-22 04:39:34.015000"
+    "applied_at": "2026-11-22 04:39:34.015000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272068fe2e34c5d4211a0",
@@ -2792,7 +2811,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 39.72,
       "match_tier": "NOT_RECOMMENDED",
@@ -2887,7 +2906,8 @@
         "mongodb"
       ]
     },
-    "applied_at": "2026-11-22 04:39:34.141000"
+    "applied_at": "2026-11-22 04:39:34.141000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272fce59fbcbad2eb424b",
@@ -2937,7 +2957,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 0.0,
       "match_tier": "NOT_RECOMMENDED",
@@ -3027,7 +3047,8 @@
       ],
       "matched_skills": []
     },
-    "applied_at": "2026-11-22 04:43:40.263000"
+    "applied_at": "2026-11-22 04:43:40.263000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272fce59fbcbad2eb424c",
@@ -3076,7 +3097,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "rejected",
     "ai_score": {
       "total_score": 20.62,
       "match_tier": "NOT_RECOMMENDED",
@@ -3168,7 +3189,8 @@
         "excel"
       ]
     },
-    "applied_at": "2026-11-22 04:43:40.385000"
+    "applied_at": "2026-11-22 04:43:40.385000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272fce59fbcbad2eb424d",
@@ -3321,7 +3343,8 @@
         "excel"
       ]
     },
-    "applied_at": "2026-11-22 04:43:40.509000"
+    "applied_at": "2026-11-22 04:43:40.509000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272fce59fbcbad2eb424e",
@@ -3468,7 +3491,8 @@
         "excel"
       ]
     },
-    "applied_at": "2026-11-22 04:43:40.640000"
+    "applied_at": "2026-11-22 04:43:40.640000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b0272fce59fbcbad2eb424f",
@@ -3521,7 +3545,7 @@
     },
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "source": "hr_sourced",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 55.17,
       "match_tier": "NOT_RECOMMENDED",
@@ -3610,7 +3634,8 @@
         "excel"
       ]
     },
-    "applied_at": "2026-11-22 04:43:40.762000"
+    "applied_at": "2026-11-22 04:43:40.762000",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b5a660a15dec13e0f209",
@@ -3665,7 +3690,7 @@
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "applicant_user_id": "6ad888569c14d537c74aa9bf",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 55.74,
       "match_tier": "NOT_RECOMMENDED",
@@ -3755,7 +3780,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:40:22.899000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b62260a15dec13e0f20b",
@@ -3811,7 +3837,7 @@
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "applicant_user_id": "6ad888569c14d537c74aa9be",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 62.58,
       "match_tier": "POTENTIAL_MATCH",
@@ -3901,7 +3927,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:42:26.635000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b64360a15dec13e0f20d",
@@ -3960,7 +3987,7 @@
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "applicant_user_id": "6ad888569c14d537c74aa9bd",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 65.84,
       "match_tier": "POTENTIAL_MATCH",
@@ -4057,7 +4084,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:42:59.128000",
-    "cover_letter_id": "6ad8892e12c8725f08d8f903"
+    "cover_letter_id": "6ad8892e12c8725f08d8f903",
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b66460a15dec13e0f20f",
@@ -4118,7 +4146,7 @@
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "applicant_user_id": "6ad888569c14d537c74aa9bc",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "offered",
     "ai_score": {
       "total_score": 66.56,
       "match_tier": "POTENTIAL_MATCH",
@@ -4215,7 +4243,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:43:32.421000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 39600000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Trần_Văn_Khang.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b68660a15dec13e0f211",
@@ -4296,7 +4331,7 @@
     "company_id": "6ad7c1d7d2623ce816f489d0",
     "applicant_user_id": "6ad888569c14d537c74aa9bb",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "hired",
     "ai_score": {
       "total_score": 73.35,
       "match_tier": "POTENTIAL_MATCH",
@@ -4396,7 +4431,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:44:06.033000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 42300000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Nguyễn_Thùy_Dương.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b70260a15dec13e0f213",
@@ -4448,7 +4490,7 @@
     "company_id": "6ad7c1d7d2623ce816f48949",
     "applicant_user_id": "6ad888569c14d537c74aa9b5",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 69.87,
       "match_tier": "POTENTIAL_MATCH",
@@ -4531,7 +4573,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:46:10.609000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b71c60a15dec13e0f215",
@@ -4584,7 +4627,7 @@
     "company_id": "6ad7c1d7d2623ce816f48949",
     "applicant_user_id": "6ad888569c14d537c74aa9b4",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 68.62,
       "match_tier": "POTENTIAL_MATCH",
@@ -4673,7 +4716,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:46:36.297000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b73260a15dec13e0f217",
@@ -4728,7 +4772,7 @@
     "company_id": "6ad7c1d7d2623ce816f48949",
     "applicant_user_id": "6ad888569c14d537c74aa9b3",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 69.37,
       "match_tier": "POTENTIAL_MATCH",
@@ -4817,7 +4861,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:46:58.962000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b81b60a15dec13e0f21b",
@@ -4881,7 +4926,7 @@
     "company_id": "6ad7c1d7d2623ce816f48949",
     "applicant_user_id": "6ad888569c14d537c74aa9b2",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "offered",
     "ai_score": {
       "total_score": 74.99,
       "match_tier": "POTENTIAL_MATCH",
@@ -4970,7 +5015,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:50:51.296000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 38700000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Nguyễn_Thị_Thu_Hà.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b83860a15dec13e0f21d",
@@ -5038,7 +5090,7 @@
     "company_id": "6ad7c1d7d2623ce816f48949",
     "applicant_user_id": "6ad888569c14d537c74aa9b1",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "hired",
     "ai_score": {
       "total_score": 77.7,
       "match_tier": "STRONG_MATCH",
@@ -5128,7 +5180,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:51:20.459000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 41850000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Lê_Hoàng_Long.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b8b860a15dec13e0f21f",
@@ -5187,7 +5246,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "applicant_user_id": "6ad888569c14d537c74aa9ab",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 40.18,
       "match_tier": "NOT_RECOMMENDED",
@@ -5287,7 +5346,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:53:28.359000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b8d160a15dec13e0f221",
@@ -5345,7 +5405,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "applicant_user_id": "6ad888569c14d537c74aa9aa",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 42.23,
       "match_tier": "NOT_RECOMMENDED",
@@ -5441,7 +5501,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:53:53.978000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b8f260a15dec13e0f223",
@@ -5500,7 +5561,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "applicant_user_id": "6ad888569c14d537c74aa9a9",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 49.57,
       "match_tier": "NOT_RECOMMENDED",
@@ -5597,7 +5658,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:54:26.948000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b90b60a15dec13e0f225",
@@ -5663,7 +5725,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "applicant_user_id": "6ad888569c14d537c74aa9a8",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "offered",
     "ai_score": {
       "total_score": 51.29,
       "match_tier": "NOT_RECOMMENDED",
@@ -5766,7 +5828,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:54:51.513000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 40050000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Bùi_Đức_Anh.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b92760a15dec13e0f227",
@@ -5832,7 +5901,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893f",
     "applicant_user_id": "6ad888569c14d537c74aa9a7",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "hired",
     "ai_score": {
       "total_score": 59.79,
       "match_tier": "NOT_RECOMMENDED",
@@ -5936,7 +6005,14 @@
       ]
     },
     "applied_at": "2026-11-23 03:55:19.234000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 42750000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Tạ_Đình_Phong.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03b9b460a15dec13e0f229",
@@ -5994,7 +6070,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "applicant_user_id": "6ad888569c14d537c74aa9a1",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 68.58,
       "match_tier": "POTENTIAL_MATCH",
@@ -6084,7 +6160,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:57:40.397000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03ba1c60a15dec13e0f22d",
@@ -6143,7 +6220,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "applicant_user_id": "6ad888569c14d537c74aa9a0",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 73.42,
       "match_tier": "POTENTIAL_MATCH",
@@ -6240,7 +6317,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:59:24.967000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03ba3d60a15dec13e0f22f",
@@ -6302,7 +6380,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "applicant_user_id": "6ad888569c14d537c74aa99f",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 76.21,
       "match_tier": "STRONG_MATCH",
@@ -6400,7 +6478,8 @@
       ]
     },
     "applied_at": "2026-11-23 03:59:57.682000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03ba4e60a15dec13e0f231",
@@ -6467,7 +6546,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "applicant_user_id": "6ad888569c14d537c74aa99e",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "offered",
     "ai_score": {
       "total_score": 82.82,
       "match_tier": "STRONG_MATCH",
@@ -6565,7 +6644,14 @@
       ]
     },
     "applied_at": "2026-11-23 04:00:14.501000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 39150000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Ngô_Tuấn_Anh.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03ba6e60a15dec13e0f233",
@@ -6634,7 +6720,7 @@
     "company_id": "6ad7c1d7d2623ce816f4893a",
     "applicant_user_id": "6ad888569c14d537c74aa99d",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "hired",
     "ai_score": {
       "total_score": 82.35,
       "match_tier": "STRONG_MATCH",
@@ -6733,7 +6819,14 @@
       ]
     },
     "applied_at": "2026-11-23 04:00:46.479000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 42300000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Đặng_Quốc_Huy.pdf"
+    },
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03bb2760a15dec13e0f235",
@@ -6794,7 +6887,7 @@
     "company_id": "6ad7c1d7d2623ce816f48935",
     "applicant_user_id": "6ad888569c14d537c74aa997",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "reviewing",
     "ai_score": {
       "total_score": 66.36,
       "match_tier": "POTENTIAL_MATCH",
@@ -6885,7 +6978,8 @@
       ]
     },
     "applied_at": "2026-11-23 04:03:51.177000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03bb3d60a15dec13e0f237",
@@ -6945,7 +7039,7 @@
     "company_id": "6ad7c1d7d2623ce816f48935",
     "applicant_user_id": "6ad888569c14d537c74aa996",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 76.79,
       "match_tier": "STRONG_MATCH",
@@ -7037,7 +7131,8 @@
       ]
     },
     "applied_at": "2026-11-23 04:04:13.887000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03bb4d60a15dec13e0f239",
@@ -7102,7 +7197,7 @@
     "company_id": "6ad7c1d7d2623ce816f48935",
     "applicant_user_id": "6ad888569c14d537c74aa995",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "interview",
     "ai_score": {
       "total_score": 82.92,
       "match_tier": "STRONG_MATCH",
@@ -7195,7 +7290,8 @@
       ]
     },
     "applied_at": "2026-11-23 04:04:29.513000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "updated_at": "2026-10-21 09:43:02.707000"
   },
   {
     "_id": "6b03bb5d60a15dec13e0f23b",
@@ -7270,7 +7366,7 @@
     "company_id": "6ad7c1d7d2623ce816f48935",
     "applicant_user_id": "6ad888569c14d537c74aa994",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "offered",
     "ai_score": {
       "total_score": 85.32,
       "match_tier": "STRONG_MATCH",
@@ -7370,7 +7466,14 @@
       ]
     },
     "applied_at": "2026-11-23 04:04:45.553000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "offer_detail": {
+      "offered_salary": 39600000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Trần_Minh_Quang.pdf"
+    },
+    "updated_at": "2026-10-23 05:33:14.659000"
   },
   {
     "_id": "6b03bb7260a15dec13e0f23d",
@@ -7464,7 +7567,7 @@
     "company_id": "6ad7c1d7d2623ce816f48935",
     "applicant_user_id": "6ad888569c14d537c74aa993",
     "source": "applicant_apply",
-    "status": "new",
+    "status": "hired",
     "ai_score": {
       "total_score": 88.62,
       "match_tier": "STRONG_MATCH",
@@ -7564,6 +7667,35 @@
       ]
     },
     "applied_at": "2026-11-23 04:05:06.684000",
-    "cover_letter_id": null
+    "cover_letter_id": null,
+    "ai_interview_questions": [
+      {
+        "question": "Anh có nhắc đến việc thiết kế kiến trúc backend NestJS phục vụ 15,000 req/s tại Tiki. Kiến trúc này là Monolith hay Microservices? Nếu là Microservices, anh đã giải quyết bài toán Distributed Transaction (như Saga Pattern) và Data Consistency giữa các dịch vụ thanh toán và quản lý đơn hàng như thế nào?",
+        "reason": "JD yêu cầu thiết kế kiến trúc Microservices cho hệ thống enterprise, trong khi CV chỉ mô tả tổng quát dự án tại Tiki với NestJS/PostgreSQL mà chưa thể hiện rõ năng lực thiết kế hệ thống phân tán, xử lý distributed transactions hay message queue.",
+        "suggested_answer": "Đỗ: Trình bày rõ ràng mô hình kiến trúc (Event-driven với Kafka/RabbitMQ), phân tích chi tiết cách triển khai Saga Pattern (Orchestration hoặc Choreography), cách xử lý eventual consistency và idempotency key. Trượt: Trả lời mơ hồ, nhầm lẫn giữa REST API call trực tiếp giữa các service với kiến trúc Microservices chuẩn, hoặc không giải thích được cơ chế xử lý lỗi khi transaction thất bại."
+      },
+      {
+        "question": "Con số 15,000 req/s cho 50,000 daily active users là một tỷ lệ throughput rất cao. Anh đã thực hiện load testing bằng công cụ gì và benchmark ra sao? Cụ thể anh đã tối ưu truy vấn PostgreSQL (dùng loại index nào, xử lý lock ra sao) và dùng chiến lược Redis Cache Invalidation gì để tránh bài toán Cache Stampede khi có traffic đột biến?",
+        "reason": "CV nêu thành tích ấn tượng (tăng tải 15k req/s, giảm latency từ 320ms xuống 65ms) nhưng cần kiểm tra tính xác thực của số liệu kỹ thuật cũng như độ sâu về PostgreSQL optimization và Redis caching theo đúng yêu cầu JD.",
+        "suggested_answer": "Đỗ: Chỉ ra cụ thể công cụ benchmark (k6, JMeter, Locust), phân tích được Execution Plan (EXPLAIN ANALYZE), ứng dụng B-Tree/Partial Index, giải thích cơ chế Redis Mutex lock / Probabilistic Early Expiration để chống Cache Stampede. Trượt: Không chứng minh được phương pháp test tải, trả lời chung chung kiểu 'đánh index cơ bản' và 'cài TTL cho Redis'."
+      },
+      {
+        "question": "Với chứng chỉ AWS Solutions Architect đạt được từ 2021, anh đã áp dụng Infrastructure as Code (Terraform/CloudFormation) và chiến lược Zero-Downtime Deployment (Blue/Green hay Canary) nào trên AWS ECS? Khi hệ thống PostgreSQL trên AWS RDS bị nghẽn ở tác vụ Write (Write Bottleneck), anh giải quyết thế nào?",
+        "reason": "JD đòi hỏi triển khai hệ thống trên AWS Cloud. CV có chứng chỉ AWS SA và dùng ECS/RDS nhưng chưa làm rõ tư duy vận hành hệ thống thực tế (IaC, CI/CD pipeline, khả năng mở rộng Database).",
+        "suggested_answer": "Đỗ: Nêu rõ kinh nghiệm viết script IaC, quy trình deployment tự động qua AWS CodeDeploy/ECS ALB target group, giải pháp scale DB bằng Read Replicas, Database Sharding/Partitioning hoặc áp dụng CQRS pattern. Trượt: Chỉ biết thao tác thủ công trên AWS Console, không biết về IaC hoặc không đưa ra được phương án scale ghi cho RDS."
+      },
+      {
+        "question": "Trong phần chứng chỉ, anh ghi TOEIC 4/2024 nhưng không đính kèm điểm số. Mức điểm chính xác của anh là bao nhiêu? Dự án sắp tới tại FPT Software yêu cầu làm việc trực tiếp với đối tác Nhật/Mỹ, anh đã từng trực tiếp chủ trì các buổi Technical Grooming hay tranh luận Requirement bằng tiếng Anh với khách hàng nước ngoài chưa?",
+        "reason": "JD yêu cầu Tiếng Anh 700+ TOEIC để giao tiếp với khách hàng quốc tế. CV của ứng viên bỏ trống điểm số TOEIC và các dự án trước đó chủ yếu làm ở công ty Việt Nam (Tiki, SmartOSC) nên cần xác minh năng lực ngoại ngữ thực tế.",
+        "suggested_answer": "Đỗ: Nêu rõ điểm TOEIC >= 700 (hoặc tương đương), tự tin chia sẻ trải nghiệm giao tiếp trực tiếp với Product Owner/Client quốc tế và sẵn sàng chuyển sang trả lời bằng tiếng Anh tại chỗ nếu interviewer yêu cầu. Trượt: Ngập ngừng, điểm TOEIC dưới chuẩn JD yêu cầu, hoặc chỉ làm việc qua trung gian BA/Comtor mà không thể giao tiếp kỹ thuật trực tiếp."
+      }
+    ],
+    "updated_at": "2026-10-24 04:52:04.608000",
+    "offer_detail": {
+      "offered_salary": 42750000,
+      "currency": "VND",
+      "start_date": "2026-11-05 09:43:02.707000",
+      "offer_file_url": "https://res.cloudinary.com/dvwfbvxbb/raw/upload/v1/verisem/offers/Offer_Nguyễn_Hoàng_Long.pdf"
+    }
   }
 ]

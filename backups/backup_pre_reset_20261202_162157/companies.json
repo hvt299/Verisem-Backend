@@ -29,8 +29,8 @@
     "current_period_start": "2026-09-20 19:32:39.441000",
     "current_period_end": "2027-09-20 19:32:39.441000",
     "credits_remaining": 5482,
-    "view_count": 180,
-    "profile_view_count": 110,
+    "view_count": 184,
+    "profile_view_count": 114,
     "follower_count": 35,
     "save_count": 20,
     "avg_rating": 4.2,
@@ -45,54 +45,6 @@
       ""
     ],
     "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSgczbqJHQWsq8PVM0vlW_qDQS48udBKlkHYuJG74QGkoUpQM-y39-_0eA&s=10",
-    "billing_migrated_at": "2026-10-21 20:20:29.651000"
-  },
-  {
-    "_id": "6ad7c1d7d2623ce816f4893a",
-    "name": "Công ty Cổ phần VNG (VNG Corporation)",
-    "tax_code": "0303456789-001",
-    "industries": [
-      "it"
-    ],
-    "size": "1000+",
-    "website": "https://vng.com.vn",
-    "location": {
-      "country": "Việt Nam",
-      "version": "new",
-      "province_code": "79",
-      "province_name": "Hồ Chí Minh"
-    },
-    "description": "<p>Công ty Cổ phần VNG (VNG Corporation) là doanh nghiệp hàng đầu trong lĩnh vực IT, tiên phong đổi mới sáng tạo và phát triển nguồn nhân lực chất lượng cao.</p>",
-    "benefits": [
-      "Thưởng tháng 13 & KPIs",
-      "Bảo hiểm sức khỏe cao cấp",
-      "Cung cấp thiết bị làm việc",
-      "Khám sức khỏe định kỳ",
-      "Du lịch hàng năm"
-    ],
-    "status": "verified",
-    "rejection_reason": null,
-    "owner_user_id": "6ad7c1d7d2623ce816f4893b",
-    "current_plan_id": "6a97991f9da5a97d8a7735f3",
-    "current_period_start": "2026-10-10 19:32:39.441000",
-    "current_period_end": "2026-11-09 19:32:39.441000",
-    "credits_remaining": 2481,
-    "view_count": 155,
-    "profile_view_count": 83,
-    "follower_count": 37,
-    "save_count": 21,
-    "avg_rating": 4.3,
-    "review_count": 6,
-    "verified_at": "2026-08-21 19:32:39.441000",
-    "created_at": "2026-08-21 19:32:39.441000",
-    "updated_at": "2026-10-20 19:32:39.441000",
-    "banner_url": "",
-    "gallery_urls": [
-      "",
-      "",
-      ""
-    ],
-    "logo_url": "https://img.zing.vn/products/vng/thumb.jpg",
     "billing_migrated_at": "2026-10-21 20:20:29.651000"
   },
   {
@@ -413,8 +365,8 @@
     "current_period_start": "2026-09-20 19:32:39.441000",
     "current_period_end": "2027-09-20 19:32:39.441000",
     "credits_remaining": 4987,
-    "view_count": 190,
-    "profile_view_count": 104,
+    "view_count": 194,
+    "profile_view_count": 108,
     "follower_count": 51,
     "save_count": 28,
     "avg_rating": 4.2,
@@ -2189,8 +2141,8 @@
     "current_period_start": "2026-10-10 19:32:39.441000",
     "current_period_end": "2026-11-09 19:32:39.441000",
     "credits_remaining": 1992,
-    "view_count": 375,
-    "profile_view_count": 215,
+    "view_count": 376,
+    "profile_view_count": 216,
     "follower_count": 125,
     "save_count": 65,
     "avg_rating": 4.7,
@@ -3821,8 +3773,8 @@
     "current_period_start": "2026-08-21 19:32:39.441000",
     "current_period_end": null,
     "credits_remaining": 0,
-    "view_count": 557,
-    "profile_view_count": 329,
+    "view_count": 559,
+    "profile_view_count": 331,
     "follower_count": 193,
     "save_count": 99,
     "avg_rating": 4.9,
@@ -5998,5 +5950,53 @@
     ],
     "logo_url": "https://vla.com.vn/wp-content/uploads/2025/11/vimc-1-scaled.png",
     "billing_migrated_at": "2026-10-21 20:20:29.651000"
+  },
+  {
+    "_id": "6ad7c1d7d2623ce816f4893a",
+    "name": "Công ty Cổ phần VNG (VNG Corporation)",
+    "tax_code": "0303456789-001",
+    "industries": [
+      "it"
+    ],
+    "size": "1000+",
+    "website": "https://vng.com.vn",
+    "location": {
+      "country": "Việt Nam",
+      "version": "new",
+      "province_code": "79",
+      "province_name": "Hồ Chí Minh"
+    },
+    "description": "<p>Công ty Cổ phần VNG (VNG Corporation) là doanh nghiệp hàng đầu trong lĩnh vực IT, tiên phong đổi mới sáng tạo và phát triển nguồn nhân lực chất lượng cao.</p>",
+    "benefits": [
+      "Thưởng tháng 13 & KPIs",
+      "Bảo hiểm sức khỏe cao cấp",
+      "Cung cấp thiết bị làm việc",
+      "Khám sức khỏe định kỳ",
+      "Du lịch hàng năm"
+    ],
+    "status": "verified",
+    "rejection_reason": null,
+    "owner_user_id": "6ad7c1d7d2623ce816f4893b",
+    "current_plan_id": "6a97991f9da5a97d8a7735f3",
+    "current_period_start": "2026-10-10 12:32:39.441000",
+    "current_period_end": "2026-11-09 12:32:39.441000",
+    "credits_remaining": 2481,
+    "view_count": 155,
+    "profile_view_count": 83,
+    "follower_count": 37,
+    "save_count": 21,
+    "avg_rating": 4.3,
+    "review_count": 6,
+    "verified_at": "2026-08-21 12:32:39.441000",
+    "created_at": "2026-08-21 12:32:39.441000",
+    "updated_at": "2026-10-20 12:32:39.441000",
+    "banner_url": "",
+    "gallery_urls": [
+      "",
+      "",
+      ""
+    ],
+    "logo_url": "https://img.zing.vn/products/vng/thumb.jpg",
+    "billing_migrated_at": "2026-10-21 13:20:29.651000"
   }
 ]

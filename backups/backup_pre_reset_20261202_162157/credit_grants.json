@@ -6,7 +6,7 @@
     "source": "legacy",
     "source_ref": null,
     "amount_granted": 4800,
-    "amount_remaining": 5480,
+    "amount_remaining": 5478,
     "expires_at": "2027-09-20 19:32:39.441000",
     "created_at": "2026-10-21 20:20:29.651000"
   },
@@ -1307,5 +1307,27 @@
     "amount_remaining": 191,
     "expires_at": "2026-11-05 09:39:33.899000",
     "created_at": "2026-10-21 20:20:47.123000"
+  },
+  {
+    "_id": "6b0270d3555bf4d96a582510",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f4893a",
+    "source": "subscription",
+    "source_ref": "6b0270d3555bf4d96a58250f",
+    "amount_granted": 5000,
+    "amount_remaining": 5000,
+    "expires_at": "2027-11-22 04:34:27.579000",
+    "created_at": "2026-11-22 04:34:27.579000"
+  },
+  {
+    "_id": "6b0270d3555bf4d96a582513",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f489d0",
+    "source": "subscription",
+    "source_ref": "6b0270d3555bf4d96a582512",
+    "amount_granted": 5000,
+    "amount_remaining": 5000,
+    "expires_at": "2027-11-22 04:34:27.848000",
+    "created_at": "2026-11-22 04:34:27.848000"
   }
 ]

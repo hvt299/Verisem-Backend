@@ -13678,5 +13678,53 @@
     "action_type": "AI_INTERVIEW_GEN",
     "credit_cost": 2,
     "created_at": "2026-10-23 05:32:58.685000"
+  },
+  {
+    "_id": "6b0270d3555bf4d96a582511",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f4893a",
+    "actor_id": "6ad7c1d7d2623ce816f4893b",
+    "delta": 5000,
+    "reason": "ADMIN_GRANT_HR_ENTERPRISE_YEARLY",
+    "grant_id": "6b0270d3555bf4d96a582510",
+    "order_id": null,
+    "balance_after": 5000,
+    "company_id": "6ad7c1d7d2623ce816f4893a",
+    "user_id": "6ad7c1d7d2623ce816f4893b",
+    "action_type": "ADMIN_GRANT_HR_ENTERPRISE_YEARLY",
+    "credit_cost": -5000,
+    "created_at": "2026-11-22 04:34:27.579000"
+  },
+  {
+    "_id": "6b0270d4555bf4d96a582514",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f489d0",
+    "actor_id": "6ad7c1d7d2623ce816f489d1",
+    "delta": 5000,
+    "reason": "ADMIN_GRANT_HR_ENTERPRISE_YEARLY",
+    "grant_id": "6b0270d3555bf4d96a582513",
+    "order_id": null,
+    "balance_after": 5000,
+    "company_id": "6ad7c1d7d2623ce816f489d0",
+    "user_id": "6ad7c1d7d2623ce816f489d1",
+    "action_type": "ADMIN_GRANT_HR_ENTERPRISE_YEARLY",
+    "credit_cost": -5000,
+    "created_at": "2026-11-22 04:34:27.848000"
+  },
+  {
+    "_id": "6b0fca65496fbcd739dce604",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f48935",
+    "actor_id": "6ad7c1d7d2623ce816f48936",
+    "delta": -2,
+    "reason": "AI_INTERVIEW_GEN",
+    "grant_id": "6ad91e8d54b112f1fb52d716",
+    "order_id": null,
+    "balance_after": 5478,
+    "company_id": "6ad7c1d7d2623ce816f48935",
+    "user_id": "6ad7c1d7d2623ce816f48936",
+    "action_type": "AI_INTERVIEW_GEN",
+    "credit_cost": 2,
+    "created_at": "2026-12-02 07:36:05.431000"
   }
 ]
