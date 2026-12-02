@@ -7,7 +7,9 @@ from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
 
 sys.stdout.reconfigure(encoding='utf-8')
-load_dotenv(r"D:\Verisem\Verisem-Backend\.env")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Verisem-Backend/
+BACKUP_ROOT = os.path.join(BASE_DIR, "backups")
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 MONGO_URL = os.getenv("MONGO_URL")
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "verisem")
@@ -28,7 +30,7 @@ async def run_backup():
     db = client.get_default_database(db_name)
 
     timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_dir = os.path.join(r"D:\Verisem\Verisem-Backend\backups", f"backup_pre_reset_{timestamp_str}")
+    backup_dir = os.path.join(BACKUP_ROOT, f"backup_pre_reset_{timestamp_str}")
     os.makedirs(backup_dir, exist_ok=True)
     print(f"=== BẮT ĐẦU SAO LƯU DỮ LIỆU VÀO: {backup_dir} ===")
 
