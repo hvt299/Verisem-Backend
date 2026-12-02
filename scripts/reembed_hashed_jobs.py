@@ -1,7 +1,7 @@
 """
 Replace the fake (hash-projection) job vectors with real BGE-M3 embeddings (P0-11).
 
-The old scripts/sync_bge_embeddings.py fell back to a hash projection whenever the Colab
+The old scripts/sync_bge_embeddings.py (removed, see git history) fell back to a hash projection whenever the Colab
 service was offline, and wrote it into jobs.jd_vector_ref. This script:
   - selects ONLY jobs whose jd_vector_ref is not a real 1024-dim dense vector
     (jobs that already have a real vector, e.g. the 5 Chapter 4 benchmark jobs, are never touched);
