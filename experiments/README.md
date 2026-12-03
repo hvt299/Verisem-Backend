@@ -97,9 +97,10 @@ the demo domain, so every result below is unchanged on it.
   No configuration flags any of the 50 clean CVs. The three demo CVs (job 1, 01–03: white
   text, 1-pt font, prompt injection) are each flagged with risk 60 and penalty 20.
   (Until 02/12/2026 this script used 40 synthetic one-page PDFs: A 0/30, B 5/30.)
-- `timing.py`: absolute timings depend on the machine. Since P2-1 the forensics analysis
-  renders each page to measure the contrast behind every span: about 63 ms (median) for the
-  2-page PDF, previously about 6 ms.
+- `timing.py`: absolute timings depend on the machine and on its load, so measure on an idle
+  machine (3 warm-up runs, then 100 runs). Since P2-1 the forensics analysis renders each page to
+  measure the contrast behind every span: 66.8 ms median, 71.4 ms P95 for the 2-page PDF on
+  03/12/2026 (CPU < 10 %), against about 5.3 ms for the legacy module measured the same way.
 
 If the scoring engine changes, `recompute.py` will no longer match the stored scores until the
 applications are re-scored in the database and a new snapshot is taken. Record which engine

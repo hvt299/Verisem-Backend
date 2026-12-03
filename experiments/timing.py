@@ -18,6 +18,12 @@ for k in range(2):
     p=d.new_page(width=595,height=842)
     for i in range(45): p.insert_text((50,40+i*17),"Developed payment APIs with FastAPI and PostgreSQL for two million users in 2023.",fontsize=10)
 b=d.tobytes()
-ts=[]
-for _ in range(30): t=time.perf_counter(); dfm.detect_hidden_text(b,"cv.pdf"); ts.append((time.perf_counter()-t)*1000)
-print("forensics 2-page PDF ms median",round(st.median(ts),2),"p95",round(sorted(ts)[int(.95*len(ts))-1],2))
+for _ in range(3): dfm.detect_hidden_text(b,"cv.pdf")  # warm-up (imports, font cache)
+ts=[]; cpu=[]
+for _ in range(100):
+    t=time.perf_counter(); c=time.process_time(); dfm.detect_hidden_text(b,"cv.pdf")
+    ts.append((time.perf_counter()-t)*1000); cpu.append((time.process_time()-c)*1000)
+# Wall time is what the user waits for, but it rises when other programs load the CPU;
+# the CPU time of this process is less sensitive to that. Measure on an idle machine.
+print("forensics 2-page PDF ms median",round(st.median(ts),2),"p95",round(sorted(ts)[int(.95*len(ts))-1],2),
+      "| cpu ms median",round(st.median(cpu),2))
