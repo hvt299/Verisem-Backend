@@ -7721,7 +7721,7 @@
           "nestjs": 4.0,
           "node.js": 5.5,
           "phục vụ": 4.0,
-          "postgresql": 4.0,
+          "postgresql": 5.5,
           "quản lý đơn hàng": 4.0,
           "redis": 4.0,
           "sql": 4.0,
@@ -7735,15 +7735,17 @@
           "rest api": 5.5,
           "s3": 3.0,
           "typescript": 5.5,
-          "next.js": 2.8,
-          "aws": 2.8,
-          "graphql": 2.8,
-          "mysql": 2.7
+          "next.js": 2.5,
+          "aws": 2.5,
+          "express.js": 3,
+          "mysql": 3,
+          "graphql": 2.5,
+          "mongodb": 5.5
         },
         "education_level": "Cử nhân",
-        "years_of_experience": 5.5,
+        "years_of_experience": 7.5,
         "languages": [
-          "Tiếng Anh"
+          "Tiếng Anh (English)"
         ],
         "certifications": [
           "AWS Certified Solutions Architect",
@@ -7809,7 +7811,7 @@
     "source": "hr_sourced",
     "status": "new",
     "ai_score": {
-      "total_score": 69.19,
+      "total_score": 69.14,
       "match_tier": "POTENTIAL_MATCH",
       "badges": [
         {
@@ -7824,7 +7826,7 @@
         }
       ],
       "score_breakdown": {
-        "skills_score": 96.92,
+        "skills_score": 96.79,
         "experience_score": 100.0,
         "education_score": 100.0,
         "nlp_score": 61.68,
@@ -7856,7 +7858,7 @@
           "skill": "postgresql",
           "matched": true,
           "confidence": 1.0,
-          "years_experience": 4.0,
+          "years_experience": 5.5,
           "is_knockout": false
         },
         {
@@ -7884,7 +7886,7 @@
           "skill": "next.js",
           "matched": true,
           "confidence": 0.5,
-          "years_experience": 2.8,
+          "years_experience": 2.5,
           "is_knockout": false
         },
         {
@@ -7936,19 +7938,18 @@
           "postgresql": 6.0,
           "react": 6.0,
           "redis": 6.0,
-          "node.js": 4.0,
-          "typescript": 4.0,
-          "rest api": 4.0,
-          "docker": 4.0,
-          "express.js": 4.0
+          "node.js": 4,
+          "typescript": 4,
+          "rest api": 4,
+          "docker": 4
         },
         "education_level": "Cử nhân",
-        "years_of_experience": 4.0,
+        "years_of_experience": 6.2,
         "languages": [
-          "Tiếng Anh"
+          "Tiếng Anh (TOEIC 2/2022)"
         ],
         "certifications": [
-          "TOEIC (2/2022)"
+          "TOEIC"
         ],
         "job_hops": 1,
         "gap_months": 0,
@@ -7993,6 +7994,11 @@
       "match_tier": "POTENTIAL_MATCH",
       "badges": [
         {
+          "type": "EXPERIENCE",
+          "label": "Vượt kỳ vọng kinh nghiệm",
+          "color": "purple"
+        },
+        {
           "type": "WARNING",
           "label": "Cảnh báo nội dung",
           "color": "red"
@@ -8017,14 +8023,14 @@
           "skill": "node.js",
           "matched": true,
           "confidence": 1.0,
-          "years_experience": 4.0,
+          "years_experience": 4,
           "is_knockout": true
         },
         {
           "skill": "typescript",
           "matched": true,
           "confidence": 1.0,
-          "years_experience": 4.0,
+          "years_experience": 4,
           "is_knockout": false
         },
         {
@@ -8038,14 +8044,14 @@
           "skill": "restful api",
           "matched": true,
           "confidence": 0.5,
-          "years_experience": 4.0,
+          "years_experience": 4,
           "is_knockout": false
         },
         {
           "skill": "docker",
           "matched": true,
           "confidence": 0.5,
-          "years_experience": 4.0,
+          "years_experience": 4,
           "is_knockout": false
         },
         {

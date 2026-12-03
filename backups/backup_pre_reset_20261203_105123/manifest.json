@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-02T17:19:46.036718+00:00",
+  "created_at": "2026-12-03T03:51:23.146351+00:00",
   "database_name": "verisem",
   "collections": {
     "administrative_units": {
@@ -15,7 +15,7 @@
     "applications": {
       "count": 53,
       "file": "applications.json",
-      "size_bytes": 246899
+      "size_bytes": 247064
     },
     "audit_logs": {
       "count": 8,
@@ -50,7 +50,7 @@
     "cvs": {
       "count": 53,
       "file": "cvs.json",
-      "size_bytes": 1948703
+      "size_bytes": 1948732
     },
     "jobs": {
       "count": 211,
