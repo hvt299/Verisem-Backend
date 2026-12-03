@@ -198,24 +198,30 @@ if QSTASH_CURRENT_SIGNING_KEY:
         next_signing_key=QSTASH_NEXT_SIGNING_KEY
     )
 
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+
+
 async def require_qstash_signature(request: Request):
-    if not QSTASH_CURRENT_SIGNING_KEY or not receiver:
-        return True
-        
+    # Fail closed (SEC-09): without a signing key nobody may call the internal webhook.
+    if receiver is None:
+        raise HTTPException(status_code=503, detail="QStash webhook is not configured")
+
     signature = request.headers.get("Upstash-Signature")
     if not signature:
         raise HTTPException(status_code=401, detail="Missing Upstash-Signature header")
 
     body = await request.body()
     try:
+        # QStash signs the destination URL it was given (BACKEND_URL + path), which differs from
+        # request.url behind Render's TLS-terminating proxy (http vs https).
         receiver.verify(
             body=body.decode("utf-8"),
             signature=signature,
-            url=str(request.url)
+            url=f"{BACKEND_URL.rstrip('/')}{request.url.path}"
         )
         return True
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Invalid Webhook Signature: {e}")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
 async def ensure_job_manager(job_id: str, current_user):
     from app.repositories.job_repository import JobRepository

@@ -127,5 +127,8 @@ class JobResponse(JobCreateEnterprise):
     is_hot_until: Optional[datetime] = None
     edit_count: Optional[int] = Field(default=0)
     rescore_count: Optional[int] = Field(default=0)
-    
+    rescore_status: Optional[str] = Field(default=None, description="queued | running | done | failed (P2-2)")
+    rescored_count: Optional[int] = None
+    rescored_at: Optional[datetime] = None
+
     assigned_hr_ids: List[str] = Field(default=[])

@@ -46,7 +46,14 @@ def test_all_benchmark_cvs_yield_the_labelled_email():
     bench = json.loads((ROOT / "data" / "benchmark_case_study.json").read_text(encoding="utf-8"))
     labelled = {c["email"].lower() for c in bench["candidates"]}
 
+    # Demo cheat CVs uploaded for the forensics demo are not part of the benchmark (see experiments/).
+    is_demo = lambda cv: ((cv.get("candidate_info") or {}).get("email") or "").endswith("@forensics.example")
+    demo = [cv for cv in cvs if is_demo(cv)]
+    cvs = [cv for cv in cvs if not is_demo(cv)]
+
     extracted = [(extract_basic_info(cv["raw_text"])["email"] or "").lower() for cv in cvs]
 
     wrong = [e for e in extracted if e not in labelled]
     assert len(cvs) == 50 and wrong == []
+    # The reserved e-mail written into each demo CV is extracted as well.
+    assert all(extract_basic_info(cv["raw_text"])["email"].endswith("@forensics.example") for cv in demo)

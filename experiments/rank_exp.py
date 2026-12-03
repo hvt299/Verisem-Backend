@@ -16,6 +16,12 @@ L=lambda n: json.load(open(os.path.join(B,n+".json"),encoding="utf-8"))
 bench=json.load(open(os.path.join(ROOT,"data","benchmark_case_study.json"),encoding="utf-8"))
 jmap=json.load(open(os.path.join(ROOT,"data","benchmark_job_ids_mapping.json"),encoding="utf-8"))
 jobs={j["_id"]:j for j in L("jobs")}; cvs={c["_id"]:c for c in L("cvs")}; apps=L("applications")
+# Forensics demo CVs (make_forensics_set.py, e-mail @forensics.example) may be uploaded into benchmark
+# jobs for the UI demo; they are not part of the benchmark (conf_exp/timing/recompute exec this prefix).
+DEMO_DOMAIN="@forensics.example"
+_demo=lambda info: str((info or {}).get("email") or "").lower().endswith(DEMO_DOMAIN)
+cvs={k:c for k,c in cvs.items() if not _demo(c.get("candidate_info"))}
+apps=[a for a in apps if not _demo(a.get("cv_snapshot",{}).get("candidate_info")) and (a.get("cv_id") or a.get("cv_snapshot",{}).get("cv_document_id")) in cvs]
 tgt={c["email"].lower():c for c in bench["candidates"]}
 ALPHA={"it":0.35,"finance":0.45}
 def grade(s): return 3 if s>=85 else 2 if s>=70 else 1 if s>=50 else 0

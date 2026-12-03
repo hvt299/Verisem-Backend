@@ -8,12 +8,14 @@ import unicodedata
 
 import pdfplumber
 import docx
+from app.services.docx_utils import docx_plain_text
 
 from fastapi import UploadFile, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
 from app.services.vector_engine import calculate_dense_score, calculate_sparse_score
 from app.services.llm_service import extract_cv_metrics_with_llm
+from app.services.career_timeline import compute_career_metrics
 
 from app.repositories.skill_repository import SkillRepository
 from app.database.config import get_db, db_instance, Collections
@@ -174,8 +176,8 @@ def extract_text_from_pdf(file_bytes: bytes) -> str:
     return text
 
 def extract_text_from_docx(file_bytes: bytes) -> str:
-    doc = docx.Document(io.BytesIO(file_bytes))
-    return "\n".join(p.text for p in doc.paragraphs)
+    # Body paragraphs and tables in document order, then headers and footers (COR-20).
+    return docx_plain_text(docx.Document(io.BytesIO(file_bytes)))
 
 def extract_skills(text: str, industry: str = "all") -> List[str]:
     text_lower = text.lower()
@@ -363,16 +365,19 @@ async def analyze_cv_text(text: str) -> Dict:
         languages = []
         certifications = []
     else:
-        final_yoe = llm_metrics.get("years_of_experience", 0.0)
+        # LLM chỉ chép mốc thời gian; các chỉ số tính bằng code để cùng một CV luôn ra cùng một kết quả.
+        career = compute_career_metrics(llm_metrics.get("work_history") or [],
+                                        llm_metrics.get("education_history") or [])
+        final_yoe = career["years_of_experience"]
         if final_yoe == 0.0 and yoe_regex > 0.0:
             final_yoe = yoe_regex
-            
+
         final_edu = llm_metrics.get("education_level", "Không đề cập")
         if final_edu == "Không đề cập" and edu_level_regex != "Không đề cập":
             final_edu = edu_level_regex
-            
-        final_job_hops = llm_metrics.get("job_hops", 1)
-        final_gap_months = llm_metrics.get("gap_months", 0)
+
+        final_job_hops = career["job_hops"]
+        final_gap_months = career["gap_months"]
         
         candidate_name = llm_metrics.get("candidate_name")
         current_job_title = llm_metrics.get("current_job_title")
@@ -641,6 +646,17 @@ def _certification_present(jd_name: str, cv_certs: str, cv_text: str) -> bool:
     cert_tokens = set(re.findall(r"[\w+#.]+", cv_certs))
     return bool(tokens) and all(t in cert_tokens for t in tokens)
 
+def score_to_tier(total_score: float) -> str:
+    """Enterprise tier of a final score (unchanged thresholds, extracted for testing)."""
+    if total_score >= 90:
+        return "TOP_MATCH"
+    if total_score >= 75:
+        return "STRONG_MATCH"
+    if total_score >= 60:
+        return "POTENTIAL_MATCH"
+    return "NOT_RECOMMENDED"
+
+
 def score_cv(cv_data: dict, jd_data: dict) -> dict:
     industry = jd_data.get("industry") or "all"
     
@@ -764,17 +780,7 @@ def score_cv(cv_data: dict, jd_data: dict) -> dict:
     total_score = max(0.0, total_score - penalty_score)
     total_score_rounded = round(total_score, 2)
     
-    # ==========================================
-    # ENTERPRISE TIER TRANSLATION
-    # ==========================================
-    if total_score_rounded >= 90:
-        match_tier = "TOP_MATCH"
-    elif total_score_rounded >= 75:
-        match_tier = "STRONG_MATCH"
-    elif total_score_rounded >= 60:
-        match_tier = "POTENTIAL_MATCH"
-    else:
-        match_tier = "NOT_RECOMMENDED"
+    match_tier = score_to_tier(total_score_rounded)
 
     return {
         "total_score": total_score_rounded,
