@@ -543,6 +543,7 @@ class AuthService:
                 for app in ghost_apps:
                     await ApplicationRepository.update(str(app.get("id")), {"applicant_user_id": user_id})
 
-            print(f"[Ghost Merge] Đã hòa mạng {len(ghost_cvs)} CV cho user {email}")
-        except Exception as e:
-            print(f"[Ghost Merge Error] Lỗi khi hòa mạng tài khoản cho {email}: {str(e)}")
+            # The user id identifies the account; the e-mail address stays out of the logs.
+            logger.info("Ghost merge: %d CV(s) attached to user %s", len(ghost_cvs), user_id)
+        except Exception:
+            logger.exception("Ghost merge failed for user %s", user_id)

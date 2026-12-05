@@ -57,7 +57,8 @@ def db():
     from app.database.config import db_instance
 
     old_db, old_redis = db_instance.db, db_instance.redis
-    db_instance.db = AsyncMongoMockClient()["verisem_test"]
+    # tz_aware like the real client (app/database/config.py): dates come back as UTC-aware datetimes
+    db_instance.db = AsyncMongoMockClient(tz_aware=True)["verisem_test"]
     db_instance.redis = None
     yield db_instance.db
     db_instance.db, db_instance.redis = old_db, old_redis

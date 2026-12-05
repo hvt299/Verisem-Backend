@@ -32,6 +32,24 @@ def test_public_list_has_verified_companies_without_internal_fields(client, db):
     assert items[0]["logo_url"] == "https://x/l.png"
 
 
+def test_active_jobs_count_counts_open_jobs_before_their_deadline(client, db):
+    """P3-1d: /companies used to recount jobs in the browser because this count missed every job
+    created in the app: their deadline is a date, and the query compared it with an ISO string."""
+    from datetime import datetime, timedelta, timezone
+
+    cid = str(_company(db, "verified"))
+    now = datetime.now(timezone.utc)
+    for deadline, status in ((now + timedelta(days=3), "open"),
+                             (None, "open"),
+                             (now - timedelta(days=1), "open"),   # past, waiting for the hourly expiry job
+                             (now + timedelta(days=3), "closed")):
+        run(db.jobs.insert_one({"company_id": cid, "status": status, "deadline": deadline, "deleted_at": None}))
+
+    data = client.get("/api/v1/companies/public/list").json()
+    items = data["data"] if isinstance(data, dict) else data
+    assert items[0]["active_jobs_count"] == 2
+
+
 class FakeRedis:
     def __init__(self, keys):
         self.store = dict.fromkeys(keys, "x")

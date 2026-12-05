@@ -1,11 +1,13 @@
 import os
 import re
+import logging
 import httpx
 import numpy as np
 from dotenv import load_dotenv
 from collections import Counter
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 COLAB_API_URL = os.getenv("COLAB_API_URL")
 
 def chunk_text(text: str, chunk_size: int = 300, overlap: int = 50) -> list:
@@ -62,7 +64,7 @@ def compress_jd_data(jd_data: dict) -> str:
 
 async def get_embedding(text: str) -> list:
     if not COLAB_API_URL:
-        print("CẢNH BÁO: Chưa cấu hình COLAB_API_URL trong file .env")
+        logger.warning("COLAB_API_URL is not set; embedding skipped")
         return []
 
     try:
@@ -72,11 +74,11 @@ async def get_embedding(text: str) -> list:
             if response.status_code == 200:
                 return response.json().get("embedding", [])
             else:
-                print(f"Lỗi từ Colab API: {response.text}")
+                logger.warning("Embedding API returned HTTP %s: %.300s", response.status_code, response.text)
                 return []
-                
+
     except httpx.RequestError as e:
-        print(f"Lỗi kết nối đến Colab Microservice: {e}")
+        logger.warning("Could not reach the embedding API: %s", e)
         return []
 
 async def get_cv_embeddings(text: str) -> list:

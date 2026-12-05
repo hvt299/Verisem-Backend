@@ -1,7 +1,7 @@
 import csv
 import io
 from fastapi import APIRouter, Depends, HTTPException, Body, BackgroundTasks, Query
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional, Dict, Any
 from datetime import datetime, timezone
 from bson import ObjectId
 
@@ -386,17 +386,43 @@ async def get_dashboard_metrics(
 
 @router.get("/public/list")
 async def get_public_jobs(
-    page: Optional[int] = Query(None, ge=1, description="Số trang"),
-    page_size: Optional[int] = Query(None, ge=1, le=100, description="Kích thước trang"),
-    q: Optional[str] = Query(None, description="Từ khóa tìm kiếm (text index)"),
-    status: Optional[str] = Query(None, description="Lọc theo trạng thái việc làm")
+    page: int = Query(1, ge=1, description="Số trang"),
+    page_size: int = Query(20, ge=1, le=100, description="Kích thước trang (tối đa 100)"),
+    q: Optional[str] = Query(None, max_length=200, description="Từ khóa: tiêu đề, công ty, mô tả, địa chỉ"),
+    status: Optional[str] = Query(None, description="open | closed | expired (mặc định: cả ba)"),
+    industry: Optional[str] = Query(None, description="Mã ngành, nhiều giá trị cách nhau bởi dấu phẩy"),
+    job_level: Optional[str] = Query(None, description="Cấp bậc, nhiều giá trị (không phân biệt hoa/thường)"),
+    work_mode: Optional[str] = Query(None, description="Office, Hybrid, Remote (nhiều giá trị)"),
+    employment_type: Optional[str] = Query(None, description="Full-time, Part-time... (nhiều giá trị)"),
+    company_id: Optional[str] = Query(None, description="Chỉ job của công ty này"),
+    company: Optional[str] = Query(None, max_length=200, description="Tên công ty (khớp chính xác)"),
+    provinces: Optional[str] = Query(None, description="Mã tỉnh/thành, nhiều giá trị"),
+    districts: Optional[str] = Query(None, description="Mã quận/huyện, nhiều giá trị"),
+    wards: Optional[str] = Query(None, description="Mã phường/xã, nhiều giá trị"),
+    foreign: Optional[str] = Query(None, max_length=100, description="Địa điểm nước ngoài (tìm trong địa chỉ)"),
+    is_hot: Optional[bool] = Query(None, description="true: chỉ job hot; false: chỉ job thường"),
+    salary: Optional[str] = Query(None, description="'negotiable' hoặc 'min-max' theo VND ('50000000-' = không trần)"),
+    experience: Optional[str] = Query(None, description="'none', 'intern', 'fresher' hoặc 'min-max' năm"),
+    skills: Optional[str] = Query(None, description="Kỹ năng bắt buộc, nhiều giá trị (có ít nhất một)"),
+    related_to: Optional[str] = Query(None, description="ID job: trả các job cùng công ty hoặc cùng ngành, trừ chính nó"),
+    sort: Literal["newest", "oldest", "salary_high", "salary_low"] = Query("newest"),
 ):
-    from app.database.config import db_instance
+    """P3-1d: always one page (default 20, at most 100). Filtering and sorting run in MongoDB;
+    the web pages used to download every job and filter in the browser."""
+    import hashlib
     import json
     import math
+    from app.services.public_job_search import (
+        build_public_jobs_query, parse_object_id, PUBLIC_JOB_PROJECTION, SORTS,
+    )
 
+    params = dict(page=page, page_size=page_size, q=q, status=status, industry=industry, job_level=job_level,
+                  work_mode=work_mode, employment_type=employment_type, company_id=company_id, company=company,
+                  provinces=provinces, districts=districts, wards=wards, foreign=foreign, is_hot=is_hot,
+                  salary=salary, experience=experience, skills=skills, related_to=related_to, sort=sort)
     redis = db_instance.redis
-    cache_key = f"cache:jobs:public:list:p{page}_s{page_size}_q{q}_st{status}" if (page or q or status) else "cache:jobs:public:list_v3"
+    cache_key = "cache:jobs:public:list_v4:" + hashlib.sha1(
+        json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()
     if redis:
         try:
             cached = await redis.get(cache_key)
@@ -406,69 +432,63 @@ async def get_public_jobs(
             pass
 
     db = db_instance.db
-    # 1. Map name & logo của các công ty verified
     v_comps = await db[Collections.COMPANIES].find(
-        {"status": CompanyStatus.VERIFIED.value},
+        {"status": CompanyStatus.VERIFIED.value, "deleted_at": None},
         {"_id": 1, "name": 1, "logo_url": 1}
-    ).to_list(500)
+    ).to_list(None)
     comp_map = {str(c["_id"]): c for c in v_comps}
 
-    # 2. Xây dựng query tối ưu với Text Index & Compound Index
-    if status and status.strip():
-        query = {"status": status.strip(), "deleted_at": None}
-    else:
-        query = {"status": {"$in": [JobStatus.OPEN.value, JobStatus.CLOSED.value, JobStatus.EXPIRED.value]}, "deleted_at": None}
-    if q and q.strip():
-        query["$text"] = {"$search": q.strip()}
+    company_ids = None
+    if company_id:
+        company_ids = [company_id]
+    if company and company.strip():
+        named = [cid for cid, c in comp_map.items() if (c.get("name") or "").strip() == company.strip()]
+        company_ids = named if company_ids is None else [c for c in company_ids if c in named]
 
-    projection = {"jd_vector_ref": 0, "jd_search_text": 0}
-    
-    if page is not None:
-        page_val = page
-        limit_val = page_size or 20
-        skip_val = (page_val - 1) * limit_val
-        total = await db[Collections.JOBS].count_documents(query)
-        cursor = db[Collections.JOBS].find(query, projection).sort("created_at", -1).skip(skip_val).limit(limit_val)
-        raw_jobs = await cursor.to_list(limit_val)
-    else:
-        page_val = None
-        limit_val = 1000
-        total = None
-        cursor = db[Collections.JOBS].find(query, projection).sort("created_at", -1).limit(1000)
-        raw_jobs = await cursor.to_list(1000)
+    related = None
+    if related_to:
+        rid = parse_object_id(related_to)
+        base = await db[Collections.JOBS].find_one({"_id": rid}, {"company_id": 1, "industry": 1}) if rid else None
+        if not base:
+            raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
+        related = base
+
+    query = build_public_jobs_query(
+        verified_company_ids=list(comp_map), status=status, q=q, industry=industry, job_level=job_level,
+        work_mode=work_mode, employment_type=employment_type, company_ids=company_ids,
+        provinces=provinces, districts=districts, wards=wards, foreign=foreign, is_hot=is_hot,
+        salary=salary, experience=experience, skills=skills, related=related,
+    )
+
+    total = await db[Collections.JOBS].count_documents(query)
+    cursor = (db[Collections.JOBS].find(query, PUBLIC_JOB_PROJECTION)
+              .sort(SORTS[sort]).skip((page - 1) * page_size).limit(page_size))
+    raw_jobs = await cursor.to_list(page_size)
 
     result = []
     for job in raw_jobs:
-        cid = str(job.get("company_id", ""))
-        comp_info = comp_map.get(cid)
+        comp_info = comp_map.get(str(job.get("company_id", "")))
         if comp_info:
             job["company_name"] = comp_info.get("name") or job.get("company_name", "Công ty Ẩn danh")
             job["company_logo"] = comp_info.get("logo_url")
         else:
             job["company_name"] = job.get("company_name", "Công ty Ẩn danh")
-            
-        job["id"] = str(job.pop("_id", ""))
-        if "created_at" in job and isinstance(job["created_at"], datetime):
-            job["created_at"] = job["created_at"].isoformat()
-        if "updated_at" in job and isinstance(job["updated_at"], datetime):
-            job["updated_at"] = job["updated_at"].isoformat()
-        if "deadline" in job and isinstance(job["deadline"], datetime):
-            job["deadline"] = job["deadline"].isoformat()
 
+        job["id"] = str(job.pop("_id", ""))
+        for field in ("created_at", "updated_at", "deadline"):
+            if isinstance(job.get(field), datetime):
+                job[field] = job[field].isoformat()
         result.append(job)
 
-    if page is not None:
-        response_payload = {
-            "items": result,
-            "total": total,
-            "page": page_val,
-            "page_size": limit_val,
-            "total_pages": math.ceil(total / limit_val) if limit_val > 0 else 1
-        }
-    else:
-        response_payload = result
+    response_payload = {
+        "items": result,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": math.ceil(total / page_size) if total else 0,
+    }
 
-    if redis and response_payload:
+    if redis:
         try:
             await redis.set(cache_key, json.dumps(response_payload, default=str), ex=60)
         except Exception:

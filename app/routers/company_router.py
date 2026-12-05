@@ -359,17 +359,16 @@ async def get_public_companies(
         companies = await cursor.to_list(100)
     # Tính số lượng việc làm đang mở (active) của các công ty
     comp_ids = [str(c.get("id") or c.get("_id")) for c in companies if c.get("id") or c.get("_id")]
-    now_iso = datetime.now(timezone.utc).isoformat()
-    
+    now = datetime.now(timezone.utc)
+
     active_jobs_cursor = db[Collections.JOBS].find(
         {
             "company_id": {"$in": comp_ids},
             "status": "open",
             "deleted_at": None,
-            "$or": [
-                {"deadline": None},
-                {"deadline": {"$gte": now_iso}}
-            ]
+            # deadline is a BSON date (old seeded string deadlines: scripts/migrate_job_deadlines.py).
+            # The old query compared it with an ISO string, which never matches a date (P3-1d).
+            "$or": [{"deadline": None}, {"deadline": {"$gte": now}}],
         },
         {"company_id": 1}
     )

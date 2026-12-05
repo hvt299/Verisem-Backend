@@ -93,6 +93,13 @@ Snapshot `backup_pre_reset_20261205_164743` (05/12/2026) differs from `105123` o
 `subscription_plans` (pricing-card text: the self-score quota and AI Mentor lines). Every other
 collection file is byte-identical, so every result below is unchanged on it.
 
+Snapshot `backup_pre_reset_20261205_220250` (05/12/2026) is the same data after
+`scripts/migrate_job_deadlines.py` turned the 211 string `jobs.deadline` values into dates and the
+hourly expiry job moved the 72 open demo jobs past their deadline to `expired` (P3-1d); `orders` and
+`audit_logs` have one more record each from manual testing. Benchmark jobs, CVs and applications
+are unchanged, so every result below is unchanged on it. It is the only snapshot kept in
+`backups/`; the older ones listed here are in the git history.
+
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,
   `backup_pre_reset_20261202_162157` and `backup_pre_reset_20261123_111119`, the last one

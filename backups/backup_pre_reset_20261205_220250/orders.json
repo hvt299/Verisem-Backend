@@ -4858,5 +4858,32 @@
     "paid_at": null,
     "created_at": "2026-12-02 07:49:53.744000",
     "expires_at": "2026-12-02 08:04:53.744000"
+  },
+  {
+    "_id": "6b13e14dfe8e0e14f6369392",
+    "order_code": "CVRXBXP2VFD",
+    "owner_type": "applicant",
+    "owner_id": "6ad888569c14d537c74aa993",
+    "created_by": "6ad888569c14d537c74aa993",
+    "plan_id": "6a97991f9da5a97d8a7735fc",
+    "plan_snapshot": {
+      "plan_id": "6a97991f9da5a97d8a7735fc",
+      "plan_code": "app_plus_monthly",
+      "name": "App Plus",
+      "plan_type": "subscription",
+      "target_audience": "applicant",
+      "tier_level": 1,
+      "price": 29000,
+      "billing_cycle_days": 30,
+      "credits_granted": 50,
+      "credit_validity_days": null
+    },
+    "amount": 29000,
+    "status": "pending",
+    "sepay_tx_id": null,
+    "paid_amount": null,
+    "paid_at": null,
+    "created_at": "2026-12-05 10:02:53.797000",
+    "expires_at": "2026-12-05 10:17:53.797000"
   }
 ]
