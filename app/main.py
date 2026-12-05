@@ -13,6 +13,7 @@ import os
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.errors import RateLimitExceeded
 from app.middleware.rate_limit import limiter, rate_limit_exceeded_handler
+from app.core.errors import unhandled_exception_handler
 
 import logging
 from datetime import datetime, timezone
@@ -95,6 +96,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)  # SEC-11
 app.add_middleware(SlowAPIMiddleware)
 
 allowed_origins = [

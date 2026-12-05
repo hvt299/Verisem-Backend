@@ -387,6 +387,8 @@ FORWARDED_ALLOW_IPS=127.0.0.1
 # Bảo mật & Phiên làm việc JWT
 JWT_SECRET=your_super_secret_jwt_key_here
 JWT_EXPIRATION_MINUTES=1440
+# Trùng NEXT_PUBLIC_GOOGLE_CLIENT_ID của web; thiếu biến này thì đăng nhập Google bị từ chối
+GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
 
 # Dịch vụ Google Gemini AI
 GEMINI_API_KEY=AIzaSyYourGeminiApiKeyHere

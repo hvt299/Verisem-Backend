@@ -1,8 +1,10 @@
+import html
 import os
 import httpx
 import logging
 from fastapi import BackgroundTasks
 from typing import Optional
+from urllib.parse import urlparse, quote
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +205,7 @@ I18N_MESSAGES = {
             "subject": "[Verisem] Phản hồi yêu cầu hỗ trợ #{ticket_id}",
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Xin chào <strong>{{name}}</strong>,</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Cảm ơn bạn đã liên hệ với bộ phận hỗ trợ của Verisem. Chúng tôi đã xem xét yêu cầu của bạn (Mã: <strong>#{str("{{ticket_id}}")}</strong>) và xin phản hồi như sau:</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Cảm ơn bạn đã liên hệ với bộ phận hỗ trợ của Verisem. Chúng tôi đã xem xét yêu cầu của bạn (Mã: <strong>#{{ticket_id}}</strong>) và xin phản hồi như sau:</p>
                 <div style="background-color: {COLOR_BACKGROUND}; border-left: 4px solid {COLOR_PRIMARY_600}; border-radius: 8px; padding: 16px 18px; margin: 20px 0; color: {COLOR_TEXT}; white-space: pre-wrap;">
                     {{reply_message}}
                 </div>
@@ -266,7 +268,7 @@ I18N_MESSAGES = {
             "subject": "[Verisem] Support Ticket Reply #{ticket_id}",
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Hello <strong>{{name}}</strong>,</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Thank you for contacting Verisem Support. We have reviewed your request (Ticket ID: <strong>#{str("{{ticket_id}}")}</strong>) and here is our response:</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Thank you for contacting Verisem Support. We have reviewed your request (Ticket ID: <strong>#{{ticket_id}}</strong>) and here is our response:</p>
                 <div style="background-color: {COLOR_BACKGROUND}; border-left: 4px solid {COLOR_PRIMARY_600}; border-radius: 8px; padding: 16px 18px; margin: 20px 0; color: {COLOR_TEXT}; white-space: pre-wrap;">
                     {{reply_message}}
                 </div>
@@ -276,6 +278,20 @@ I18N_MESSAGES = {
         }
     }
 }
+
+# SEC-10: every value put into an email body goes through _e (or _url for links), so a name,
+# job title, note or link typed by a user cannot inject HTML or a phishing link.
+def _e(value) -> str:
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _url(value) -> Optional[str]:
+    """Escaped URL if it is http(s), else None (javascript:, data: etc. are dropped)."""
+    url = ("" if value is None else str(value)).strip()
+    if urlparse(url).scheme.lower() not in ("http", "https"):
+        return None
+    return _e(url)
+
 
 async def send_email_via_brevo(to_email: str, subject: str, html_content: str):
     if not BREVO_API_KEY or not SENDER_EMAIL:
@@ -305,22 +321,22 @@ async def send_email_via_brevo(to_email: str, subject: str, html_content: str):
 
 def send_verification_email(background_tasks: BackgroundTasks, to: str, name: str, token: str, lang: str = "vi"):
     base_url = FRONTEND_URL.rstrip('/')
-    link = f"{base_url}/verify?token={token}"
+    link = f"{base_url}/verify?token={quote(token, safe='')}"
 
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["verify"]
 
-    inner_html = template["content"].format(name=name, link=link)
+    inner_html = template["content"].format(name=_e(name), link=_e(link))
     html_content = get_base_html(inner_html)
 
     background_tasks.add_task(send_email_via_brevo, to, template["subject"], html_content)
 
 def send_reset_password_email(background_tasks: BackgroundTasks, to: str, name: str, token: str, lang: str = "vi"):
     base_url = FRONTEND_URL.rstrip('/')
-    link = f"{base_url}/reset-password?token={token}"
+    link = f"{base_url}/reset-password?token={quote(token, safe='')}"
 
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["reset_password"]
 
-    inner_html = template["content"].format(name=name, link=link)
+    inner_html = template["content"].format(name=_e(name), link=_e(link))
     html_content = get_base_html(inner_html)
 
     background_tasks.add_task(send_email_via_brevo, to, template["subject"], html_content)
@@ -336,17 +352,17 @@ def send_notification_email(
     lang: str = "vi"
 ):
     base_url = FRONTEND_URL.rstrip('/')
-    link = f"{base_url}/applicant/applications/{application_id}"
+    link = f"{base_url}/applicant/applications/{quote(str(application_id), safe='')}"
 
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["notification"]
     subject = template["subject"].format(job_title=job_title)
 
     inner_html = template["content"].format(
-        name=name,
-        job_title=job_title,
-        status_label=status_label,
-        message=message,
-        link=link
+        name=_e(name),
+        job_title=_e(job_title),
+        status_label=_e(status_label),
+        message=_e(message),
+        link=_e(link)
     )
 
     html_content = get_base_html(inner_html)
@@ -362,15 +378,15 @@ def send_hr_invite_email(
     lang: str = "vi"
 ):
     base_url = FRONTEND_URL.rstrip('/')
-    link = f"{base_url}/register?invite_token={token}"
+    link = f"{base_url}/register?invite_token={quote(token, safe='')}"
 
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["invite_hr"]
     subject = template["subject"].format(company_name=company_name)
 
     inner_html = template["content"].format(
-        inviter_name=inviter_name,
-        company_name=company_name,
-        link=link
+        inviter_name=_e(inviter_name),
+        company_name=_e(company_name),
+        link=_e(link)
     )
 
     html_content = get_base_html(inner_html)
@@ -392,15 +408,20 @@ def send_interview_email(
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["interview_invite"]
     subject = template["subject"].format(job_title=job_title, company_name=company_name)
 
-    meeting_link_html = f'<tr><td style="padding-bottom: 10px;">{lucide_icon("link", size=15, color=COLOR_PRIMARY_600)} <strong>Link tham gia:</strong> <a href="{meeting_link}" style="color: {COLOR_PRIMARY_600};">{meeting_link}</a></td></tr>' if meeting_link else ""
-    message_html = f'<div style="background-color: {COLOR_WARNING_50}; padding: 16px 18px; border-left: 4px solid {COLOR_WARNING_500}; border-radius: 8px; margin: 0 0 20px;"><strong style="color: {COLOR_TEXT};">Ghi chú từ Nhân sự:</strong><br/><span style="color: {COLOR_TEXT_MUTED};">{custom_message}</span></div>' if custom_message else ""
+    safe_link = _url(meeting_link)
+    if safe_link:
+        link_value = f'<a href="{safe_link}" style="color: {COLOR_PRIMARY_600};">{safe_link}</a>'
+    else:
+        link_value = _e(meeting_link)  # not http(s): shown as text, never as a clickable link
+    meeting_link_html = f'<tr><td style="padding-bottom: 10px;">{lucide_icon("link", size=15, color=COLOR_PRIMARY_600)} <strong>Link tham gia:</strong> {link_value}</td></tr>' if meeting_link else ""
+    message_html = f'<div style="background-color: {COLOR_WARNING_50}; padding: 16px 18px; border-left: 4px solid {COLOR_WARNING_500}; border-radius: 8px; margin: 0 0 20px;"><strong style="color: {COLOR_TEXT};">Ghi chú từ Nhân sự:</strong><br/><span style="color: {COLOR_TEXT_MUTED}; white-space: pre-wrap;">{_e(custom_message)}</span></div>' if custom_message else ""
 
     inner_html = template["content"].format(
-        name=name,
-        job_title=job_title,
-        company_name=company_name,
-        interview_time=interview_time,
-        location=location,
+        name=_e(name),
+        job_title=_e(job_title),
+        company_name=_e(company_name),
+        interview_time=_e(interview_time),
+        location=_e(location),
         meeting_link_html=meeting_link_html,
         message_html=message_html
     )
@@ -421,9 +442,9 @@ def send_ticket_reply_email(
     subject = template["subject"].format(ticket_id=ticket_id)
 
     inner_html = template["content"].format(
-        name=name,
-        ticket_id=ticket_id,
-        reply_message=reply_message
+        name=_e(name),
+        ticket_id=_e(ticket_id),
+        reply_message=_e(reply_message)
     )
 
     html_content = get_base_html(inner_html)

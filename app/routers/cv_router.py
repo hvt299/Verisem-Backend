@@ -24,6 +24,7 @@ from app.services.audit_service import log_action
 from app.services.vector_engine import compress_jd_data, get_embedding
 from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
 from app.core.security import ensure_job_manager, require_hr, require_hr_or_admin, get_scope_filter, CurrentUser
+from app.core.errors import INTERNAL_ERROR_DETAIL
 from app.middleware.rate_limit import limiter, user_key
 from app.middleware.subscription import get_action_cost, require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
@@ -90,8 +91,9 @@ async def upload_cv_to_pool(
     
     try:
         raw_text, cv_data, fraud_result, cv_vector = await AIScoringService.process_uploaded_cv(file, content, file.filename)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Hệ thống không thể xử lý file này: {str(e)}")
+    except Exception:
+        logger.exception("CV parsing failed for %s", file.filename)  # SEC-11: details stay in the log
+        raise HTTPException(status_code=400, detail="Hệ thống không thể xử lý file này. Hãy kiểm tra file PDF/DOCX có đọc được không.")
         
     if not raw_text.strip():
         raise HTTPException(status_code=400, detail="Không thể trích xuất văn bản.")
@@ -349,8 +351,9 @@ async def _map_batch(cv_ids, job_id, jd_data, current_user, scope_filter, progre
             await ApplicationRepository.create(application_record)
             progress["mapped"] += 1
 
-        except Exception as e:
-            errors.append(f"Lỗi khi xử lý CV ID {cv_id}: {str(e)}")
+        except Exception:
+            logger.exception("map-batch failed for CV %s", cv_id)
+            errors.append(f"Lỗi hệ thống khi xử lý CV ID {cv_id}")
 
 @router.patch("/applications/{app_id}")
 async def update_application_status(
@@ -464,8 +467,9 @@ async def update_application_status(
         return {"status": "success", "message": "Đã cập nhật trạng thái ứng viên thành công"}
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.exception("Updating application %s failed", app_id)
+        raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL)
 
 MAX_BULK_DELETE = 100
 
@@ -603,8 +607,9 @@ async def get_talent_pool(scope_filter: dict = Depends(get_scope_filter)):
                     
             result.append(cv)
         return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.exception("Loading the talent pool failed")
+        raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL)
 
 @router.delete("/applications/{app_id}", dependencies=[Depends(require_hr_or_admin)])
 async def remove_application_from_job(
@@ -666,10 +671,11 @@ async def get_recent_applications(scope_filter: dict = Depends(get_scope_filter)
             app.pop("cv_snapshot", None)
                 
             result.append(app)
-            
+
         return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.exception("Loading recent applications failed")
+        raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL)
 
 class ViewToggleRequest(BaseModel):
     is_viewed: bool

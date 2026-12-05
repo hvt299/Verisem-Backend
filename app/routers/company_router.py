@@ -3,9 +3,8 @@ from typing import List, Optional, Dict, Any
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body, Query
 from datetime import datetime, timedelta, timezone
-import jwt
 
-from app.core.security import CurrentUser, require_hr, JWT_SECRET, ALGORITHM
+from app.core.security import CurrentUser, require_hr, encode_token, TOKEN_INVITE
 from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
 from app.services.audit_service import log_action
 from app.services.industry_codes import ensure_valid_industries
@@ -271,16 +270,16 @@ async def invite_hr_member(
     if existing_user:
         raise HTTPException(status_code=400, detail="Email này đã có tài khoản trên hệ thống")
         
-    invite_token = jwt.encode(
+    invite_token = encode_token(
+        TOKEN_INVITE,
         {
-            "email": safe_email, 
-            "company_id": current_user.company_id, 
+            "email": safe_email,
+            "company_id": current_user.company_id,
             "role": UserRole.HR_MEMBER.value,
             "department_id": payload.department_id,
             "department_roles": payload.department_roles,
-            "exp": datetime.now(timezone.utc) + timedelta(days=7)
         },
-        JWT_SECRET, algorithm=ALGORITHM
+        timedelta(days=7),
     )
     
     send_hr_invite_email(

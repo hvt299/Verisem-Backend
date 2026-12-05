@@ -8,6 +8,11 @@ RICH_TEXT_ATTRIBUTES = {
     "a": {"href", "target"},
     "p": {"style"}, "h2": {"style"}, "h3": {"style"}, "h4": {"style"}, "li": {"style"},
 }
+# SEC-16: `style` stays only for what the editor writes (Alignment -> text-align,
+# IndentBlock -> margin-left/right). Everything else (background:url(...), position:fixed,
+# overlays that cover the page) is dropped. <img> is not allowed: the editor has no image
+# plugin; job/blog images go through the separate banner and gallery fields.
+RICH_TEXT_STYLE_PROPERTIES = {"text-align", "margin-left", "margin-right"}
 
 
 def sanitize_rich_html(value: Optional[str]) -> Optional[str]:
@@ -19,4 +24,5 @@ def sanitize_rich_html(value: Optional[str]) -> Optional[str]:
         attributes=RICH_TEXT_ATTRIBUTES,
         url_schemes={"http", "https", "mailto"},
         link_rel="noopener noreferrer",
+        filter_style_properties=RICH_TEXT_STYLE_PROPERTIES,
     )

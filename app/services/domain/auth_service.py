@@ -32,6 +32,7 @@ async def verify_turnstile(token: str):
         raise HTTPException(status_code=400, detail="Xác minh Cloudflare thất bại hoặc đã hết hạn. Vui lòng xác minh lại.")
     return True
 
+import logging
 import secrets
 import hashlib
 import time
@@ -56,8 +57,13 @@ from app.repositories.application_repository import ApplicationRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.services.audit_service import log_action
 from app.services.email_service import send_verification_email, send_reset_password_email
-from app.core.security import get_password_hash, verify_password, create_access_token, build_token_payload, JWT_SECRET, ALGORITHM
-from app.middleware.rate_limit import login_failure_throttle, forgot_password_throttle
+from app.core.security import (
+    get_password_hash, verify_password, create_access_token, build_token_payload,
+    encode_token, decode_token, revoke_user_tokens, TOKEN_EMAIL_VERIFY, TOKEN_INVITE,
+)
+from app.middleware.rate_limit import login_failure_throttle, login_failure_email_ceiling, forgot_password_throttle
+
+logger = logging.getLogger(__name__)
 
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
@@ -100,7 +106,7 @@ class AuthService:
 
         if payload.invite_token:
             try:
-                token_data = jwt.decode(payload.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                token_data = decode_token(payload.invite_token, TOKEN_INVITE)
                 if token_data.get("email") != payload.email:
                     raise HTTPException(status_code=400, detail="Email đăng ký không khớp email mời!")
                 if await UserRepository.get_by_email(payload.email):
@@ -152,22 +158,26 @@ class AuthService:
             await ApplicantProfileRepository.create(profile_data)
             await SubscriptionService.grant_free_credits(OWNER_APPLICANT, str(user_id))
 
-        verify_token = jwt.encode({"sub": str(user_id), "exp": datetime.now(timezone.utc) + timedelta(days=1)}, JWT_SECRET, algorithm=ALGORITHM)
+        verify_token = encode_token(TOKEN_EMAIL_VERIFY, {"sub": str(user_id)}, timedelta(days=1))
         send_verification_email(background_tasks, payload.email, payload.full_name, verify_token)
         return {"status": "success", "message": "Đăng ký thành công! Vui lòng kiểm tra email."}
 
     @staticmethod
-    async def login(credentials):
+    async def login(credentials, client_ip: str = ""):
         await verify_turnstile(credentials.cf_turnstile_response)
 
-        # Khóa theo email: chặn dò mật khẩu kể cả khi kẻ tấn công đổi IP liên tục
-        login_failure_throttle.ensure_allowed(credentials.email)
+        # SEC-15: per (email, IP) lockout plus a looser per-email ceiling (see rate_limit.py)
+        email_key = (credentials.email or "").strip().lower()
+        pair_key = f"{email_key}|{client_ip}"
+        login_failure_throttle.ensure_allowed(pair_key)
+        login_failure_email_ceiling.ensure_allowed(email_key)
 
         user = await UserRepository.get_by_email(credentials.email)
         if not user or not user.get("hashed_password") or not verify_password(credentials.password, user["hashed_password"]):
-            login_failure_throttle.hit(credentials.email)
+            login_failure_email_ceiling.hit(email_key)
+            login_failure_throttle.hit(pair_key)
             raise HTTPException(status_code=401, detail="Email hoặc mật khẩu sai")
-        login_failure_throttle.reset(credentials.email)
+        login_failure_throttle.reset(pair_key)
         if not user.get("is_verified", False):
             raise HTTPException(status_code=401, detail="Chưa kích hoạt email!")
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
@@ -185,8 +195,9 @@ class AuthService:
         anonymized_email = f"deleted_{int(time.time())}_{current_user.id}@anonymized.local"
         await UserRepository.update_custom(
             {"_id": ObjectId(current_user.id)},
-            {"$set": {"email": anonymized_email, "hashed_password": get_password_hash(secrets.token_urlsafe(32)), "full_name": "Người dùng đã xóa", "is_active": False, "deleted_at": utc_now()}, 
-             "$unset": {"phone": "", "bio": "", "github": "", "linkedin": "", "job_title_internal": ""}}
+            {"$set": {"email": anonymized_email, "hashed_password": get_password_hash(secrets.token_urlsafe(32)), "full_name": "Người dùng đã xóa", "is_active": False, "deleted_at": utc_now()},
+             "$unset": {"phone": "", "bio": "", "github": "", "linkedin": "", "job_title_internal": ""},
+             "$inc": {"token_version": 1}}
         )
         if user.get("role") == UserRole.APPLICANT.value:
             await ApplicantProfileRepository.update_custom({"user_id": current_user.id}, {"$set": {"deleted_at": utc_now()}, "$unset": {"phone": "", "address": ""}})
@@ -197,9 +208,9 @@ class AuthService:
     @staticmethod
     async def verify(token: str, background_tasks: BackgroundTasks):
         try:
-            payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])
+            payload = decode_token(token, TOKEN_EMAIL_VERIFY)
             user_id = payload.get("sub")
-            
+
             modified_count = await UserRepository.update(user_id, {"is_verified": True})
             if modified_count == 0:
                 raise HTTPException(status_code=400, detail="Tài khoản không tồn tại hoặc đã được xác thực.")
@@ -247,7 +258,8 @@ class AuthService:
         hashed_pw = get_password_hash(payload.new_password)
         await UserRepository.update_custom(
             {"_id": ObjectId(user.get("id"))},
-            {"$set": {"hashed_password": hashed_pw}, "$unset": {"reset_password_token": "", "reset_password_expires": ""}}
+            {"$set": {"hashed_password": hashed_pw}, "$unset": {"reset_password_token": "", "reset_password_expires": ""},
+             "$inc": {"token_version": 1}}  # SEC-08: sessions opened with the old password end
         )
         return {"message": "Mật khẩu đã được đặt lại thành công! Bạn có thể đăng nhập."}
 
@@ -261,7 +273,7 @@ class AuthService:
 
             if social_request.invite_token:
                 try:
-                    token_data = jwt.decode(social_request.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
                     if token_data.get("email") != email:
                         raise HTTPException(status_code=400, detail="Email tài khoản xã hội không khớp với email được mời!")
                     assigned_role = token_data.get("role", UserRole.HR_MEMBER.value)
@@ -313,7 +325,7 @@ class AuthService:
             update_fields = {}
             if social_request.invite_token:
                 try:
-                    token_data = jwt.decode(social_request.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
                     if token_data.get("email") == email:
                         update_fields["role"] = token_data.get("role", UserRole.HR_MEMBER.value)
                         update_fields["company_id"] = token_data.get("company_id")
@@ -339,16 +351,42 @@ class AuthService:
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
 
     @staticmethod
+    async def _verify_google_access_token(access_token: str) -> dict:
+        """SEC-05: the token must have been issued to Verisem's own OAuth client (aud) and the
+        Google account's email must be verified. Returns the userinfo document."""
+        client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+        if not client_id:
+            raise HTTPException(status_code=503, detail="Đăng nhập Google chưa được cấu hình (GOOGLE_CLIENT_ID).")
+        if not access_token:
+            raise ValueError("Thiếu access_token")
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            info_res = await client.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": access_token})
+            if info_res.status_code != 200:
+                raise ValueError("Token không hợp lệ")
+            tokeninfo = info_res.json()
+            if client_id not in (tokeninfo.get("aud"), tokeninfo.get("azp")):
+                raise ValueError("Token không được cấp cho Verisem")
+
+            user_res = await client.get("https://www.googleapis.com/oauth2/v3/userinfo",
+                                        headers={"Authorization": f"Bearer {access_token}"})
+            if user_res.status_code != 200:
+                raise ValueError("Token không hợp lệ")
+            idinfo = user_res.json()
+
+        if tokeninfo.get("sub") and idinfo.get("sub") != tokeninfo.get("sub"):
+            raise ValueError("Token không khớp tài khoản")
+        if not idinfo.get("email") or str(idinfo.get("email_verified")).lower() != "true":
+            raise ValueError("Email Google chưa được xác minh")
+        return idinfo
+
+    @staticmethod
     async def google_login(social_request, background_tasks: BackgroundTasks):
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(f"https://www.googleapis.com/oauth2/v3/userinfo?access_token={social_request.access_token}")
-                if response.status_code != 200:
-                    raise ValueError("Token không hợp lệ")
-                idinfo = response.json()
-            return await AuthService._process_social_login(idinfo['email'], idinfo.get('name', 'Người dùng Google'), idinfo.get('picture', ''), social_request, background_tasks)
-        except ValueError:
+            idinfo = await AuthService._verify_google_access_token(social_request.access_token)
+        except (ValueError, httpx.RequestError):
             raise HTTPException(status_code=401, detail="Token từ Google không hợp lệ hoặc đã hết hạn")
+        return await AuthService._process_social_login(idinfo['email'], idinfo.get('name', 'Người dùng Google'), idinfo.get('picture', ''), social_request, background_tasks)
 
     @staticmethod
     async def _exchange_linkedin_code(code: str, redirect_uri: str) -> str:
@@ -385,10 +423,14 @@ class AuthService:
                 if res.status_code != 200:
                     raise ValueError("Token LinkedIn không hợp lệ")
                 idinfo = res.json()
-                
+            if not idinfo.get('email') or idinfo.get('email_verified') is False:
+                raise ValueError("Email LinkedIn chưa được xác minh")
+
             return await AuthService._process_social_login(idinfo.get('email'), idinfo.get('name', 'Người dùng LinkedIn'), idinfo.get('picture', ''), social_request, background_tasks)
-        except ValueError as e:
-            raise HTTPException(status_code=401, detail=str(e) or "Token từ LinkedIn không hợp lệ hoặc đã hết hạn")
+        except (ValueError, httpx.RequestError) as e:
+            # SEC-11: the message may carry LinkedIn's raw response; keep it in the log only.
+            logger.warning("LinkedIn login refused: %s", e)
+            raise HTTPException(status_code=401, detail="Token từ LinkedIn không hợp lệ hoặc đã hết hạn")
 
     @staticmethod
     async def get_profile(user_id: str):
@@ -476,7 +518,11 @@ class AuthService:
             "hashed_password": get_password_hash(password_data.new_password),
             "updated_at": datetime.now(timezone.utc)
         })
-        return {"status": "success", "message": "Đổi mật khẩu thành công"}
+        # SEC-08: end every other session; the caller gets a fresh token for this one.
+        await revoke_user_tokens(user_id)
+        user = await UserRepository.get_by_id(user_id)
+        return {"status": "success", "message": "Đổi mật khẩu thành công",
+                "access_token": create_access_token(build_token_payload(user))}
 
     @staticmethod
     async def merge_ghost_profiles(user_id: str, email: str):

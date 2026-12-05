@@ -1,3 +1,4 @@
+import hmac
 import os
 import math
 import time
@@ -12,7 +13,7 @@ from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from app.core.security import JWT_SECRET, ALGORITHM
+from app.core.security import TOKEN_ACCESS, decode_token
 
 load_dotenv()
 
@@ -34,8 +35,22 @@ if rate_limit_url == "memory://" and os.getenv("ENVIRONMENT", "development").low
 # - company_key: company_id từ JWT, fallback user_key
 # =====================================================================
 
+def client_ip(request: Request) -> str:
+    """The browser's IP. SEC-03: the web app reaches the API through its own /api/v1 proxy
+    (Next.js on Vercel), so the TCP peer is Vercel for every user. The proxy forwards the real
+    address in X-Verisem-Client-IP together with PROXY_SHARED_SECRET; without a matching
+    secret the header is ignored, so a client cannot pick its own rate-limit bucket."""
+    secret = os.getenv("PROXY_SHARED_SECRET", "")
+    if secret:
+        forwarded = request.headers.get("x-verisem-client-ip", "").strip()
+        given = request.headers.get("x-verisem-proxy-key", "")
+        if forwarded and hmac.compare_digest(given.encode(), secret.encode()):
+            return forwarded[:64]
+    return get_remote_address(request)
+
+
 def ip_key(request: Request) -> str:
-    return f"ip:{get_remote_address(request)}"
+    return f"ip:{client_ip(request)}"
 
 
 def _token_payload(request: Request) -> dict:
@@ -46,7 +61,7 @@ def _token_payload(request: Request) -> dict:
     if not token:
         return {}
     try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])
+        return decode_token(token, TOKEN_ACCESS)
     except jwt.PyJWTError:
         return {}
 
@@ -148,9 +163,16 @@ class IdentifierThrottle:
             pass
 
 
+# SEC-15: failed logins are counted per (email, IP), so a stranger typing wrong passwords for
+# someone else's email only locks themselves out. A looser per-email ceiling still bounds
+# guessing spread over many IPs (every attempt also needs a Turnstile token).
 login_failure_throttle = IdentifierThrottle(
     "login_fail", "5/15minute",
-    "Tài khoản tạm khóa đăng nhập do nhập sai nhiều lần. Vui lòng thử lại sau {wait}.",
+    "Tạm khóa đăng nhập do nhập sai nhiều lần. Vui lòng thử lại sau {wait}.",
+)
+login_failure_email_ceiling = IdentifierThrottle(
+    "login_fail_email", "50/hour",
+    "Tài khoản tạm khóa đăng nhập do có quá nhiều lần nhập sai. Vui lòng thử lại sau {wait}.",
 )
 forgot_password_throttle = IdentifierThrottle(
     "forgot_pw", "3/hour",

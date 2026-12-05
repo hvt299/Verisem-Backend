@@ -121,6 +121,25 @@ def sniff_document_type(content: bytes) -> str | None:
     return None
 
 
+def sniff_general_upload_type(content: bytes) -> str | None:
+    """SEC-07: file types POST /upload accepts (images, KYC licence, JD file), detected from
+    the bytes. SVG/HTML and anything else are refused: Cloudinary would serve them from its
+    domain as active content."""
+    if content[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if content[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if content[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return ".webp"
+    if content[:5] == b"%PDF-":
+        return ".pdf"
+    if content[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return ".doc"
+    return sniff_document_type(content) if content[:4] == b"PK\x03\x04" else None
+
+
 def _filename_from_url(url: str, ext: str) -> str:
     last = unquote(urlparse(url).path.rstrip("/").rsplit("/", 1)[-1])
     stem = last.rsplit(".", 1)[0] if "." in last else last

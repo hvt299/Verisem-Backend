@@ -1,9 +1,11 @@
 import hashlib
+import hmac
 import os
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 
 import jwt
+from bson import ObjectId
 from passlib.context import CryptContext
 from pydantic import BaseModel, EmailStr
 from fastapi import Depends, HTTPException, status, Request
@@ -36,57 +38,107 @@ def get_password_hash(password: str):
     pre_hashed_password = hashlib.sha256(password.encode()).hexdigest()
     return pwd_context.hash(pre_hashed_password)
 
+# ---------------------------------------------------------------------
+# Tokens (SEC-04): every JWT carries its purpose in `typ` and `aud` and is signed with
+# a key derived from JWT_SECRET for that purpose, so an email-verification or invite
+# token can never be replayed as an access token.
+# ---------------------------------------------------------------------
+TOKEN_ACCESS = "access"
+TOKEN_EMAIL_VERIFY = "email_verify"
+TOKEN_INVITE = "invite"
+_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE)
+
+
+def _signing_key(purpose: str) -> bytes:
+    if purpose not in _TOKEN_PURPOSES:
+        raise ValueError(f"Unknown token purpose: {purpose}")
+    return hmac.new(JWT_SECRET.encode(), f"verisem:{purpose}".encode(), hashlib.sha256).digest()
+
+
+def encode_token(purpose: str, claims: dict, expires_delta: timedelta) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {**claims, "typ": purpose, "aud": f"verisem:{purpose}", "iat": now, "exp": now + expires_delta}
+    return jwt.encode(payload, _signing_key(purpose), algorithm=ALGORITHM)
+
+
+def decode_token(token: str, purpose: str) -> dict:
+    """Verify signature, expiry, audience and type. Raises jwt.PyJWTError on any mismatch."""
+    payload = jwt.decode(
+        token, _signing_key(purpose), algorithms=[ALGORITHM],
+        audience=f"verisem:{purpose}", options={"require": ["exp", "aud", "typ"]},
+    )
+    if payload.get("typ") != purpose:
+        raise jwt.InvalidTokenError("Wrong token type")
+    return payload
+
+
 def build_token_payload(user: dict) -> dict:
     return {
         "sub": str(user.get("id")),
         "email": user["email"],
         "role": user.get("role", UserRole.APPLICANT.value),
         "company_id": user.get("company_id"),
+        # SEC-08: bumping users.token_version revokes every token issued before.
+        "tv": int(user.get("token_version") or 0),
     }
 
 def create_access_token(data: dict):
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire.timestamp()})
+    return encode_token(TOKEN_ACCESS, data, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
 
-    encoded_jwt = jwt.encode(to_encode, JWT_SECRET, algorithm=ALGORITHM)
-    return encoded_jwt
 
-async def get_current_user(
-    request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
-) -> CurrentUser:
-    token = None
+def token_from_request(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = None) -> Optional[str]:
     if credentials:
-        token = credentials.credentials
-    elif request.cookies.get("token"):
-        token = request.cookies.get("token")
+        return credentials.credentials
+    if request.cookies.get("token"):
+        return request.cookies.get("token")
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return auth_header.split(" ", 1)[1]
+    return None
 
+
+async def revoke_user_tokens(user_id: str) -> None:
+    """SEC-08: invalidate every access token of the user (logout, password change/reset)."""
+    if ObjectId.is_valid(user_id):
+        await UserRepository.update_custom({"_id": ObjectId(user_id)}, {"$inc": {"token_version": 1}}, include_deleted=True)
+
+
+_CREDENTIALS_DETAIL = "Không thể xác thực thông tin (Token không hợp lệ, đã hết hạn hoặc tài khoản bị khóa)"
+
+
+async def _resolve_user(token: Optional[str]) -> CurrentUser:
+    """Map an access token to its user; raises 401/403 HTTPException when it must be refused."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Không thể xác thực thông tin (Token không hợp lệ, đã hết hạn hoặc tài khoản bị khóa)",
+        detail=_CREDENTIALS_DETAIL,
         headers={"WWW-Authenticate": "Bearer"},
     )
     if not token:
         raise credentials_exception
 
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
+        payload = decode_token(token, TOKEN_ACCESS)
     except jwt.PyJWTError:
+        raise credentials_exception
+    user_id = payload.get("sub")
+    if not user_id:
         raise credentials_exception
 
     user = await UserRepository.get_by_id(user_id)
-    
     if not user or user.get("deleted_at") is not None:
         raise credentials_exception
-        
+    if int(payload.get("tv") or 0) != int(user.get("token_version") or 0):
+        raise credentials_exception
+
     if not user.get("is_active", True):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản của bạn đã bị khóa."
+        )
+    if not user.get("is_verified", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản chưa kích hoạt email."
         )
 
     return CurrentUser(
@@ -97,39 +149,23 @@ async def get_current_user(
         department_id=user.get("department_id")
     )
 
+
+async def get_current_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
+) -> CurrentUser:
+    return await _resolve_user(token_from_request(request, credentials))
+
 async def get_current_user_optional(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
 ) -> Optional[CurrentUser]:
-    token = None
-    if credentials:
-        token = credentials.credentials
-    elif request.cookies.get("token"):
-        token = request.cookies.get("token")
-    elif request.headers.get("Authorization", "").startswith("Bearer "):
-        token = request.headers.get("Authorization").split(" ")[1]
-        
+    token = token_from_request(request, credentials)
     if not token:
         return None
-        
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])
-        user_id = payload.get("sub")
-        if not user_id:
-            return None
-            
-        user = await UserRepository.get_by_id(user_id)
-        if not user or user.get("deleted_at") is not None or not user.get("is_active", True):
-            return None
-            
-        return CurrentUser(
-            id=str(user.get("id")),
-            email=user["email"],
-            role=UserRole(user.get("role", UserRole.APPLICANT.value)),
-            company_id=user.get("company_id"),
-            department_id=user.get("department_id")
-        )
-    except Exception:
+        return await _resolve_user(token)
+    except HTTPException:
         return None
 
 async def require_admin(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
