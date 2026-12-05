@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Body, Request, Response, BackgroundTasks
 from bson import ObjectId
 from datetime import datetime, timedelta, timezone
@@ -6,7 +8,7 @@ from typing import Optional
 
 from app.database.config import Collections
 from app.schemas.application_schema import ApplicationUpdate
-from app.schemas.common_schema import ApplicationStatus, ApplicationSource, NotificationType, NotificationReadStatus, AuditAction, NotificationActorType, NotificationActionType
+from app.schemas.common_schema import UserRole, ApplicationStatus, ApplicationSource, NotificationType, NotificationReadStatus, AuditAction, NotificationActorType, NotificationActionType
 from app.schemas.user_interaction_schema import TalentPoolCreate
 from app.repositories.job_repository import JobRepository
 from app.repositories.company_repository import CompanyRepository
@@ -23,10 +25,12 @@ from app.services.vector_engine import compress_jd_data, get_embedding
 from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
 from app.core.security import ensure_job_manager, require_hr, require_hr_or_admin, get_scope_filter, CurrentUser
 from app.middleware.rate_limit import limiter, user_key
-from app.middleware.subscription import require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
+from app.middleware.subscription import get_action_cost, require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
 from app.services.email_service import send_interview_email
 from app.services.llm_service import generate_interview_questions
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/cv", tags=["CV Processing & Talent Pool"])
 
@@ -151,8 +155,9 @@ async def map_cv_to_job(
     payload: MapCVRequest,
     current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter),
-    _ = Depends(require_credits(action_type="HR_MAP_CV_AI_SCORE"))
 ):
+    # Credits are taken only after the job, the access and the CV are checked (like map-batch,
+    # COR-12): the old require_credits dependency charged first and never refunded a 400/403/404.
     job_id = payload.job_id
     
     try:
@@ -162,6 +167,8 @@ async def map_cv_to_job(
         
     if not jd_data:
         raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch tuyển dụng")
+    # An HR Member may only add candidates to jobs assigned to them (map-batch already checked this).
+    await ensure_job_manager(job_id, current_user)
 
     deadline = jd_data.get("deadline")
     if deadline:
@@ -172,14 +179,14 @@ async def map_cv_to_job(
             deadline_dt = deadline
         if deadline_dt.tzinfo is None:
             deadline_dt = deadline_dt.replace(tzinfo=timezone.utc)
-            
+
         if now_utc > deadline_dt:
             raise HTTPException(
                 status_code=400, 
                 detail=f"Chiến dịch đã hết hạn vào {deadline_dt.strftime('%d/%m/%Y %H:%M')} (UTC)"
             )
         
-    cv_record = await CVRepository.find_one({"_id": ObjectId(cv_id), **scope_filter})
+    cv_record = await CVRepository.find_one({"_id": ObjectId(cv_id), **scope_filter}) if ObjectId.is_valid(cv_id) else None
     if not cv_record:
         raise HTTPException(status_code=404, detail="Không tìm thấy CV trong Kho hồ sơ")
 
@@ -187,8 +194,25 @@ async def map_cv_to_job(
     if existing_app:
         raise HTTPException(status_code=400, detail="Hồ sơ này đã được đưa vào chiến dịch này rồi!")
 
+    action_type = "HR_MAP_CV_AI_SCORE"
+    cost = get_action_cost(action_type)
+    parts = await charge_company_credits(current_user, action_type, cost) if cost > 0 else None
+    try:
+        app_id, scoring_result = await _score_and_create_application(cv_id, cv_record, jd_data, job_id, current_user, payload.cover_letter_id)
+    except BaseException:
+        if parts:
+            await refund_company_credits(current_user, parts, action_type)
+        raise
+
+    return {
+        "message": "Ghép nối CV vào chiến dịch và chấm điểm thành công",
+        "application_id": str(app_id),
+        "ai_score": scoring_result
+    }
+
+
+async def _score_and_create_application(cv_id, cv_record, jd_data, job_id, current_user, cover_letter_id):
     jd_search_text = jd_data.get("jd_search_text", "")
-    
     scoring_result, top_sentences = AIScoringService.prepare_and_score_cv(cv_record, jd_data, jd_search_text)
 
     cv_snapshot = {
@@ -208,15 +232,10 @@ async def map_cv_to_job(
         "status": ApplicationStatus.NEW.value,
         "ai_score": scoring_result,
         "applied_at": datetime.now(timezone.utc),
-        "cover_letter_id": payload.cover_letter_id
+        "cover_letter_id": cover_letter_id
     }
     app_id = await ApplicationRepository.create(application_record)
-
-    return {
-        "message": "Ghép nối CV vào chiến dịch và chấm điểm thành công",
-        "application_id": str(app_id),
-        "ai_score": scoring_result
-    }
+    return app_id, scoring_result
 
 @router.post("/map-batch")
 @limiter.limit("30/minute", key_func=user_key)
@@ -228,7 +247,7 @@ async def map_multiple_cvs_to_job(
     scope_filter: dict = Depends(get_scope_filter)
 ):
     job_id = payload.job_id
-    cv_ids = payload.cv_ids
+    cv_ids = list(dict.fromkeys(payload.cv_ids or []))  # the same CV twice must not be charged twice
 
     if not cv_ids:
          raise HTTPException(status_code=400, detail="Danh sách CV không được để trống")
@@ -240,16 +259,14 @@ async def map_multiple_cvs_to_job(
     if unit_cost is None:
         raise HTTPException(status_code=503, detail="Hệ thống chưa cấu hình giá cho tính năng chấm điểm hàng loạt.")
         
-    cost = len(cv_ids) * unit_cost
-    credit_parts = await charge_company_credits(current_user, "HR_MAP_BATCH_CV_AI_SCORE", cost)
-
-    try:
-        jd_data = await JobRepository.find_one({"_id": ObjectId(job_id), **scope_filter})
-    except:
+    # COR-12: validate the job (exists, in scope, assigned, not expired) BEFORE charging;
+    # these errors used to be raised after the credits were taken, with no refund.
+    if not ObjectId.is_valid(job_id):
         raise HTTPException(status_code=400, detail="Mã Job ID không hợp lệ")
-        
+    jd_data = await JobRepository.find_one({"_id": ObjectId(job_id), **scope_filter})
     if not jd_data:
         raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch tuyển dụng")
+    await ensure_job_manager(job_id, current_user)
 
     deadline = jd_data.get("deadline")
     if deadline:
@@ -264,10 +281,35 @@ async def map_multiple_cvs_to_job(
                 detail=f"Chiến dịch đã hết hạn vào {deadline_dt.strftime('%d/%m/%Y %H:%M')} (UTC)"
             )
 
-    successful_maps = 0
-    errors = []
+    cost = len(cv_ids) * unit_cost
+    credit_parts = await charge_company_credits(current_user, "HR_MAP_BATCH_CV_AI_SCORE", cost)
 
-    jd_search_text = jd_data.get("jd_search_text", "")
+    progress = {"mapped": 0, "errors": []}
+    try:
+        await _map_batch(cv_ids, job_id, jd_data, current_user, scope_filter, progress)
+    except BaseException:
+        # Unexpected failure (e.g. cancelled request): refund every CV not mapped yet.
+        if credit_parts:
+            await refund_company_credits(current_user, credit_parts, "HR_MAP_BATCH_CV_AI_SCORE",
+                                         amount=(len(cv_ids) - progress["mapped"]) * unit_cost)
+        raise
+    successful_maps, errors = progress["mapped"], progress["errors"]
+
+    # Hoàn credit cho các CV không chấm được
+    failed_count = len(cv_ids) - successful_maps
+    if failed_count > 0 and credit_parts:
+        await refund_company_credits(current_user, credit_parts, "HR_MAP_BATCH_CV_AI_SCORE", amount=failed_count * unit_cost)
+
+    return {
+        "message": f"Đã ghép nối thành công {successful_maps}/{len(cv_ids)} CV.",
+        "successful_maps": successful_maps,
+        "errors": errors
+    }
+
+
+async def _map_batch(cv_ids, job_id, jd_data, current_user, scope_filter, progress):
+    """Score and attach each CV; progress["mapped"] / progress["errors"] are updated as it goes."""
+    errors = progress["errors"]
 
     for cv_id in cv_ids:
         try:
@@ -305,21 +347,10 @@ async def map_multiple_cvs_to_job(
             }
 
             await ApplicationRepository.create(application_record)
-            successful_maps += 1
+            progress["mapped"] += 1
 
         except Exception as e:
             errors.append(f"Lỗi khi xử lý CV ID {cv_id}: {str(e)}")
-
-    # Hoàn credit cho các CV không chấm được
-    failed_count = len(cv_ids) - successful_maps
-    if failed_count > 0 and credit_parts:
-        await refund_company_credits(current_user, credit_parts, "HR_MAP_BATCH_CV_AI_SCORE", amount=failed_count * unit_cost)
-
-    return {
-        "message": f"Đã ghép nối thành công {successful_maps}/{len(cv_ids)} CV.",
-        "successful_maps": successful_maps,
-        "errors": errors
-    }
 
 @router.patch("/applications/{app_id}")
 async def update_application_status(
@@ -436,23 +467,90 @@ async def update_application_status(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.delete("/{cv_id}", dependencies=[Depends(require_hr_or_admin)])
-async def delete_cv_from_pool(cv_id: str, scope_filter: dict = Depends(get_scope_filter)):
-    try:
-        cv_record = await CVRepository.find_one({"_id": ObjectId(cv_id), **scope_filter})
-        
-        if not cv_record:
-            raise HTTPException(status_code=404, detail="Không tìm thấy CV trong kho hoặc từ chối quyền truy cập")
-            
-        if cv_record.get("file_url"):
-            await delete_file_from_cloudinary(cv_record["file_url"])
+MAX_BULK_DELETE = 100
 
-        await CVRepository.delete(cv_id, scope_filter)
-        await ApplicationRepository.delete_many({"cv_snapshot.cv_document_id": cv_id})
-            
-        return {"status": "success", "message": "Đã xóa vĩnh viễn CV khỏi hệ thống"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+
+class BulkDeleteCVRequest(BaseModel):
+    cv_ids: list[str] = Field(..., min_length=1, max_length=MAX_BULK_DELETE)
+
+
+async def _pool_cv_delete_block(cv_id: str, current_user: CurrentUser, scope_filter: dict) -> tuple[Optional[dict], Optional[tuple[int, str]]]:
+    """Return (cv, None) when the user may delete this talent-pool CV, else (None, (status, reason)).
+
+    An HR Owner (or admin) may delete any CV of the company. An HR Member may delete only CVs they
+    uploaded, and only when the CV is not in a job they do not manage: deleting a CV also removes
+    its applications, so it would otherwise remove candidates from a colleague's job.
+    """
+    if not ObjectId.is_valid(cv_id):
+        return None, (404, "Không tìm thấy CV")
+    cv = await CVRepository.find_one({"_id": ObjectId(cv_id), **scope_filter})
+    if not cv:
+        return None, (404, "Không tìm thấy CV trong kho hoặc từ chối quyền truy cập")
+    if current_user.role != UserRole.HR_MEMBER.value:
+        return cv, None
+
+    if cv.get("uploaded_by_user_id") != current_user.id:
+        return None, (403, "HR Member chỉ được xóa CV do chính mình tải lên")
+    job_ids = await ApplicationRepository.distinct("job_id", {"cv_snapshot.cv_document_id": cv_id})
+    valid_ids = [ObjectId(j) for j in job_ids if j and ObjectId.is_valid(j)]
+    if valid_ids:
+        foreign = await JobRepository.count_documents({"_id": {"$in": valid_ids}, "assigned_hr_ids": {"$ne": current_user.id}})
+        if foreign:
+            return None, (403, "CV đang nằm trong chiến dịch bạn không được giao, hãy nhờ HR Owner xóa")
+    return cv, None
+
+
+async def _delete_pool_cv(cv: dict, scope_filter: dict) -> None:
+    cv_id = str(cv.get("id") or cv.get("_id"))
+    if cv.get("file_url"):
+        await delete_file_from_cloudinary(cv["file_url"])
+    await CVRepository.delete(cv_id, scope_filter)
+    await ApplicationRepository.delete_many({"cv_snapshot.cv_document_id": cv_id})
+
+
+@router.delete("/{cv_id}", dependencies=[Depends(require_hr_or_admin)])
+async def delete_cv_from_pool(
+    cv_id: str,
+    current_user: CurrentUser = Depends(require_hr_or_admin),
+    scope_filter: dict = Depends(get_scope_filter),
+):
+    cv, block = await _pool_cv_delete_block(cv_id, current_user, scope_filter)
+    if block:
+        raise HTTPException(status_code=block[0], detail=block[1])
+    await _delete_pool_cv(cv, scope_filter)
+    return {"status": "success", "message": "Đã xóa vĩnh viễn CV khỏi hệ thống"}
+
+
+@router.post("/bulk-delete", dependencies=[Depends(require_hr_or_admin)])
+@limiter.limit("20/minute", key_func=user_key)
+async def bulk_delete_cvs_from_pool(
+    request: Request,
+    response: Response,
+    payload: BulkDeleteCVRequest,
+    current_user: CurrentUser = Depends(require_hr_or_admin),
+    scope_filter: dict = Depends(get_scope_filter),
+):
+    """Delete several talent-pool CVs. Each CV follows the same rules as DELETE /cv/{id}; the
+    ones that may not be deleted are skipped and reported, the others are deleted."""
+    deleted, skipped = [], []
+    for cv_id in dict.fromkeys(payload.cv_ids):
+        cv, block = await _pool_cv_delete_block(cv_id, current_user, scope_filter)
+        if block:
+            skipped.append({"cv_id": cv_id, "reason": block[1]})
+            continue
+        try:
+            await _delete_pool_cv(cv, scope_filter)
+            deleted.append(cv_id)
+        except Exception:
+            logger.exception("Bulk delete failed for CV %s", cv_id)
+            skipped.append({"cv_id": cv_id, "reason": "Lỗi hệ thống khi xóa CV"})
+
+    return {
+        "status": "success",
+        "message": f"Đã xóa {len(deleted)} CV" + (f", bỏ qua {len(skipped)} CV" if skipped else ""),
+        "deleted_ids": deleted,
+        "skipped": skipped,
+    }
 
 @router.post("/cover-letters/upload")
 @limiter.limit("30/minute", key_func=user_key)
@@ -509,15 +607,22 @@ async def get_talent_pool(scope_filter: dict = Depends(get_scope_filter)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.delete("/applications/{app_id}", dependencies=[Depends(require_hr_or_admin)])
-async def remove_application_from_job(app_id: str, scope_filter: dict = Depends(get_scope_filter)):
-    try:
-        deleted_count = await ApplicationRepository.delete(app_id, scope_filter)
-        if deleted_count == 0:
-            raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
-            
-        return {"status": "success", "message": "Đã gỡ CV khỏi chiến dịch thành công"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+async def remove_application_from_job(
+    app_id: str,
+    current_user: CurrentUser = Depends(require_hr_or_admin),
+    scope_filter: dict = Depends(get_scope_filter)
+):
+    # An HR Member may only remove candidates from jobs assigned to them (ensure_job_manager).
+    if not ObjectId.is_valid(app_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
+    current_app = await ApplicationRepository.find_one({"_id": ObjectId(app_id), **scope_filter})
+    if not current_app:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
+    await ensure_job_manager(current_app.get("job_id"), current_user)
+
+    if await ApplicationRepository.delete(app_id, scope_filter) == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
+    return {"status": "success", "message": "Đã gỡ CV khỏi chiến dịch thành công"}
 
 @router.get("/applications/recent", dependencies=[Depends(require_hr_or_admin)])
 async def get_recent_applications(scope_filter: dict = Depends(get_scope_filter)):
@@ -576,21 +681,19 @@ async def toggle_application_viewed(
     current_user: CurrentUser = Depends(require_hr_or_admin),
     scope_filter: dict = Depends(get_scope_filter)
 ):
+    # Check access BEFORE writing (the write used to happen first, then ensure_job_manager).
+    if not ObjectId.is_valid(app_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
+    filter_query = {"_id": ObjectId(app_id), **scope_filter}
+    current_app = await ApplicationRepository.find_one(filter_query)
+    if not current_app:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
+    await ensure_job_manager(current_app.get("job_id"), current_user)
+
     set_data = {"is_viewed": payload.is_viewed, "updated_at": datetime.now(timezone.utc)}
     if payload.is_viewed:
         set_data["viewed_at"] = datetime.now(timezone.utc)
-
-    modified = await ApplicationRepository.update_by_query(
-        {"_id": ObjectId(app_id), **scope_filter},
-        {"$set": set_data}
-    )
-    
-    current_app = await ApplicationRepository.get_by_id(app_id)
-    if current_app:
-        await ensure_job_manager(current_app.get("job_id"), current_user)
-        
-    if modified == 0:
-        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
+    await ApplicationRepository.update_by_query(filter_query, {"$set": set_data})
     return {"status": "success", "is_viewed": payload.is_viewed}
 
 INTERVIEW_GEN_CLAIM_TTL = timedelta(minutes=2)
@@ -655,7 +758,7 @@ async def get_ai_interview_questions(
         cv_id = app_record.get("cv_snapshot", {}).get("cv_document_id")
         job_id = app_record.get("job_id")
 
-        cv_record = await CVRepository.get_by_id(cv_id)
+        cv_record = await CVRepository.get_by_id(cv_id, include_deleted=True)  # BUG-08: CV removed from the library but kept for applications
         job_record = await JobRepository.get_by_id(job_id)
 
         if not cv_record or not job_record:

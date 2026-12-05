@@ -57,7 +57,7 @@ async def rescore_job_applications(job_id: str) -> int:
         cursor = db_instance.db[Collections.APPLICATIONS].find({"job_id": job_id, "deleted_at": None})
         async for app in cursor:  # streamed, not loaded into memory
             cv_id = (app.get("cv_snapshot") or {}).get("cv_document_id") or app.get("cv_id")
-            cv_record = await CVRepository.get_by_id(cv_id) if cv_id else None
+            cv_record = await CVRepository.get_by_id(cv_id, include_deleted=True) if cv_id else None  # BUG-08: kept for applications
             if not cv_record:
                 continue
             new_score = score_cv(build_scoring_input(cv_record, job.get("jd_search_text", "")), job)

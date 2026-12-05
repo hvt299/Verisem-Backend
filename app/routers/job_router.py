@@ -13,6 +13,7 @@ from app.schemas.common_schema import JobStatus, UserRole, CompanyStatus, AuditA
 from app.repositories.job_repository import JobRepository
 from app.repositories.company_repository import CompanyRepository
 from app.repositories.application_repository import ApplicationRepository
+from app.repositories.user_repository import UserRepository
 
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
@@ -321,6 +322,7 @@ def _csv_safe(value):
 async def export_job_analytics(
     job_id: str, 
     format: str = Query("csv", description="Định dạng: csv (mở được bằng Excel)"),
+    current_user: CurrentUser = Depends(require_hr_or_admin),
     scope_filter: dict = Depends(get_scope_filter)
 ):
     # COR-15: this used to return a fake download URL. It now streams the ranking as CSV.
@@ -332,6 +334,7 @@ async def export_job_analytics(
         raise HTTPException(status_code=400, detail="Mã Job không hợp lệ")
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch tuyển dụng")
+    await ensure_job_manager(job_id, current_user)
 
     match_stage = {"job_id": job_id, **(scope_filter or {})}
     applications = await ApplicationRepository.aggregate_applications([
@@ -573,10 +576,25 @@ async def assign_job(
             detail="Không tìm thấy chiến dịch"
         )
 
+    # Every assignee must be an active HR account of this company (was not checked: any user
+    # id, even from another company, could be written into assigned_hr_ids).
+    hr_user_ids = list(dict.fromkeys(payload.hr_user_ids))
+    if any(not ObjectId.is_valid(uid) for uid in hr_user_ids):
+        raise HTTPException(status_code=400, detail="Mã nhân sự không hợp lệ")
+    members = await UserRepository.find_many(
+        {"_id": {"$in": [ObjectId(uid) for uid in hr_user_ids]}, "company_id": current_user.company_id,
+         "role": {"$in": [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]}, "is_active": {"$ne": False}},
+        limit=0,
+    )
+    found = {str(m.get("id") or m.get("_id")) for m in members}
+    unknown = [uid for uid in hr_user_ids if uid not in found]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Nhân sự không thuộc công ty hoặc đã bị khóa: {', '.join(unknown)}")
+
     updated = await JobRepository.update(
         job_id,
         {
-            "assigned_hr_ids": payload.hr_user_ids,
+            "assigned_hr_ids": hr_user_ids,
             "updated_at": datetime.now(timezone.utc)
         }
     )

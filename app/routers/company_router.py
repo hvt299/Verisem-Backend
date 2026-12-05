@@ -224,7 +224,13 @@ async def update_company_settings(
     tax_code_changed = "tax_code" in update_data and update_data["tax_code"] != current_company.get("tax_code")
     license_changed = "license_file_url" in update_data and update_data["license_file_url"] != current_company.get("license_file_url")
 
-    if tax_code_changed or license_changed:
+    # BUG-25: the legal name is checked against the business registration during KYC, so a new
+    # name needs a new review too. The logo is branding only and does not.
+    name_changed = "name" in update_data and update_data["name"] != (current_company.get("name") or "").strip()
+    if name_changed and not update_data["name"]:
+        raise HTTPException(status_code=400, detail="Tên công ty không được để trống")
+
+    if tax_code_changed or license_changed or name_changed:
         update_data["status"] = CompanyStatus.PENDING_VERIFICATION.value
         
     await CompanyRepository.update(current_user.company_id, update_data)
@@ -289,16 +295,25 @@ async def invite_hr_member(
 
 @router.get("/{company_id}/analytics")
 async def get_company_analytics(company_id: str, days: int = 30, current_user: CurrentUser = Depends(require_hr)):
-    if current_user.role not in [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value] or current_user.company_id != company_id:
+    # Company-wide analytics are for the HR Owner, like /jobs/dashboard/metrics?scope=company.
+    if current_user.role != UserRole.HR_OWNER.value or current_user.company_id != company_id:
         raise HTTPException(
             status_code=403, 
-            detail="Bạn không có quyền xem dữ liệu phân tích của công ty này"
+            detail="Chỉ HR Owner mới được xem phân tích toàn công ty"
         )
     
     result = await AnalyticsService.get_company_pro_analytics(company_id, days)
     
     result["status"] = "success"
     return result
+
+# Internal fields never sent by the public list: KYC document, owner, billing, admin notes.
+PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
+    "license_file_url", "kyc_documents", "kyc_submitted_at", "kyc_approved_at", "owner_user_id",
+    "credits_remaining", "current_plan_id", "current_period_start", "current_period_end",
+    "billing_migrated_at", "rejection_reason", "verified_by_admin_id",
+)}
+
 
 @router.get("/public/list")
 async def get_public_companies(
@@ -325,6 +340,7 @@ async def get_public_companies(
             pass
 
     db = db_instance.db
+    # Only verified companies are public (home-page "trusted by" strip, /companies, job filters).
     query = {"status": CompanyStatus.VERIFIED.value, "deleted_at": None}
     if q_str:
         query["$text"] = {"$search": q_str}
@@ -334,13 +350,13 @@ async def get_public_companies(
         limit_val = page_size_int or 20
         skip_val = (page_val - 1) * limit_val
         total = await db[Collections.COMPANIES].count_documents(query)
-        cursor = db[Collections.COMPANIES].find(query).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
         companies = await cursor.to_list(limit_val)
     else:
         page_val = None
         limit_val = 100
         total = None
-        cursor = db[Collections.COMPANIES].find(query).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).limit(100)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).limit(100)
         companies = await cursor.to_list(100)
     # Tính số lượng việc làm đang mở (active) của các công ty
     comp_ids = [str(c.get("id") or c.get("_id")) for c in companies if c.get("id") or c.get("_id")]

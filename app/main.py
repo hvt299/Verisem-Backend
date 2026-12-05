@@ -25,9 +25,9 @@ from app.routers.upload_router import router as upload_router
 from app.services.nlp_engine import initialize_skill_map, refresh_system_settings
 from datetime import timedelta
 from app.repositories.job_repository import JobRepository
-from app.repositories.company_repository import CompanyRepository
+from app.services.domain.subscription_service import SubscriptionService
 from app.repositories.audit_repository import AuditRepository
-from app.schemas.common_schema import JobStatus, SubscriptionTier
+from app.schemas.common_schema import JobStatus
 
 logger = logging.getLogger("verisem_cron")
 scheduler = AsyncIOScheduler()
@@ -45,17 +45,13 @@ async def auto_expire_jobs():
         logger.error(f"Cronjob Lỗi auto_expire_jobs: {str(e)}")
 
 async def auto_downgrade_subscriptions():
+    # COR-16: billing v2 keeps plans in the subscriptions collection; the old version edited the
+    # v1 fields companies.subscription_tier / subscription_expires_at, which nothing reads any more.
+    # An owner without an active subscription falls back to the Free plan.
     try:
-        now = datetime.now(timezone.utc)
-        modified_count = await CompanyRepository.update_many(
-            {
-                "subscription_expires_at": {"$lt": now}, 
-                "subscription_tier": {"$ne": SubscriptionTier.FREE.value}
-            },
-            {"subscription_tier": SubscriptionTier.FREE.value, "updated_at": now}
-        )
+        modified_count = await SubscriptionService.expire_overdue_subscriptions()
         if modified_count > 0:
-            logger.info(f"Cronjob Subscriptions: Đã tự động hạ cấp {modified_count} công ty về gói FREE.")
+            logger.info(f"Cronjob Subscriptions: {modified_count} gói đã hết hạn, chủ sở hữu quay về gói Free.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi auto_downgrade_subscriptions: {str(e)}")
 

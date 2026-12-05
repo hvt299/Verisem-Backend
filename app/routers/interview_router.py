@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from datetime import datetime, timezone
 
-from app.core.security import CurrentUser, require_hr
+from app.core.security import CurrentUser, ensure_job_manager, require_hr
 from app.schemas.interview_feedback_schema import InterviewCreate, InterviewFeedbackCreate, InterviewStatus
 from app.repositories.interview_repository import InterviewRepository
 from app.repositories.interview_feedback_repository import InterviewFeedbackRepository
@@ -24,6 +24,8 @@ async def schedule_interview(
     application = await ApplicationRepository.get_by_id(payload.application_id)
     if not application or application.get("company_id") != current_user.company_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển hợp lệ")
+    # An HR Member may only schedule interviews for jobs assigned to them.
+    await ensure_job_manager(application.get("job_id"), current_user)
 
     record = payload.model_dump()
     record.update({

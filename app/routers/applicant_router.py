@@ -10,7 +10,7 @@ from app.core.security import get_current_user, CurrentUser
 from app.database.config import Collections
 from app.repositories.applicant_profile_repository import ApplicantProfileRepository
 from app.schemas.common_schema import UserRole, JobStatus, ApplicationStatus, ApplicationSource, NotificationReadStatus, NotificationType, NotificationActorType, NotificationActionType, AuditAction
-from app.schemas.user_interaction_schema import SavedCompanyCreate, MatchingPreferencesCreate, MatchingPreferencesUpdate
+from app.schemas.user_interaction_schema import MatchingPreferencesCreate, MatchingPreferencesUpdate
 from app.repositories.job_repository import JobRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.cv_repository import CVRepository
@@ -295,24 +295,26 @@ async def upload_cv_to_library(
         fraud_result = await asyncio.to_thread(detect_hidden_text, content, file.filename)  # CPU-bound (renders pages)
         
     cv_data = await analyze_cv_text(raw_text)
-    
-    file_url = await upload_file_to_cloudinary(content, file.filename)
     compressed_text = compress_cv_data(raw_text, cv_data, cv_data.get("skills", []))
     cv_vector = await get_cv_embeddings(compressed_text)
 
+    # BUG-39: re-check the quota (another upload may have finished meanwhile) BEFORE the file
+    # goes to Cloudinary; the file used to be uploaded first and left orphaned on a 403.
     existing_cvs = await CVRepository.count_documents({"owner_user_id": current_applicant.id})
-    is_primary = True if existing_cvs == 0 else False
-    
     if existing_cvs >= max_uploads:
         raise HTTPException(
             status_code=403, 
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV. Vui lòng xóa bớt hoặc nâng cấp gói cước."
         )
-    
-    cv_doc = _library_cv_doc(display_name, is_primary, file.filename, file_url, raw_text,
+
+    file_url = await upload_file_to_cloudinary(content, file.filename)
+    cv_doc = _library_cv_doc(display_name, existing_cvs == 0, file.filename, file_url, raw_text,
                              cv_data, fraud_result, cv_vector, current_applicant)
-    
-    cv_id = await CVRepository.create(cv_doc)
+    try:
+        cv_id = await CVRepository.create(cv_doc)
+    except Exception:
+        await delete_file_from_cloudinary(file_url)  # do not leave the file behind
+        raise
     return {
         "status": "success",
         "cv_document_id": str(cv_id),
@@ -609,58 +611,27 @@ async def delete_cv_from_library(cv_id: str, current_applicant: CurrentUser = De
     if not cv_record:
         raise HTTPException(status_code=404, detail="Không tìm thấy CV")
         
+    # BUG-08: an application keeps a snapshot that points to this file and to this CV document
+    # (rescore, interview questions). If the CV was sent to an employer, hide it from the
+    # library (soft delete) and keep the file; otherwise delete the file and the document.
+    used_by_applications = await ApplicationRepository.count_documents({
+        "$or": [{"cv_id": cv_id}, {"cv_snapshot.cv_document_id": cv_id}]
+    })
+    if used_by_applications:
+        await CVRepository.update(cv_id, {"deleted_at": datetime.now(timezone.utc), "is_primary": False},
+                                  extra_query={"owner_user_id": current_applicant.id})
+        return {"status": "success",
+                "message": "Đã xóa CV khỏi thư viện. Bản đã nộp vẫn được giữ cho nhà tuyển dụng của các đơn ứng tuyển."}
+
     if cv_record.get("file_url"):
         await delete_file_from_cloudinary(cv_record["file_url"])
-        
     await CVRepository.delete(cv_id, scope_filter={"owner_user_id": current_applicant.id})
-        
     return {"status": "success", "message": "Đã xóa CV khỏi thư viện cá nhân"}
-
-@router.post("/saved-companies")
-async def save_company(
-    payload: SavedCompanyCreate,
-    current_applicant: CurrentUser = Depends(require_applicant)
-):
-    is_saved = await SavedCompanyRepository.check_saved(current_applicant.id, payload.company_id)
-    if is_saved:
-        raise HTTPException(status_code=400, detail="Bạn đã theo dõi công ty này rồi")
-
-    record = {
-        "company_id": payload.company_id,
-        "applicant_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
-    _id = await SavedCompanyRepository.create(record)
-    
-    await CompanyRepository.update_custom(
-        {"_id": ObjectId(payload.company_id)}, 
-        {"$inc": {"follower_count": 1}}
-    )
-    
-    return {"status": "success", "message": "Đã theo dõi công ty", "id": _id}
 
 @router.get("/saved-companies")
 async def get_saved_companies(current_applicant: CurrentUser = Depends(require_applicant)):
     records = await SavedCompanyRepository.get_by_applicant_id(current_applicant.id)
     return records
-
-@router.delete("/saved-companies/{company_id}")
-async def unsave_company(
-    company_id: str,
-    current_applicant: CurrentUser = Depends(require_applicant)
-):
-    deleted = await SavedCompanyRepository.delete_many(
-        {"applicant_user_id": current_applicant.id, "company_id": company_id}
-    )
-    if deleted == 0:
-        raise HTTPException(status_code=404, detail="Chưa theo dõi công ty này")
-        
-    await CompanyRepository.update_custom(
-        {"_id": ObjectId(company_id)}, 
-        {"$inc": {"follower_count": -deleted}}
-    )
-    
-    return {"status": "success", "message": "Đã hủy theo dõi công ty"}
 
 @router.post("/matching-preferences")
 async def setup_matching_preferences(
@@ -875,25 +846,32 @@ async def get_saved_jobs(current_applicant: CurrentUser = Depends(require_applic
         j.pop("company_info", None)
     return {"status": "success", "data": jobs}
 
+# COR-17: there used to be two route sets for following a company (POST with a body and
+# POST /{company_id}; two DELETE /{company_id}). FastAPI kept the first DELETE and the second
+# POST, so following increased save_count and unfollowing decreased follower_count.
+# One set remains, on follower_count (CompanyBase schema).
 @router.post("/saved-companies/{company_id}")
 async def save_company(company_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
+    if not ObjectId.is_valid(company_id) or not await CompanyRepository.find_one({"_id": ObjectId(company_id)}):
+        raise HTTPException(status_code=404, detail="Không tìm thấy công ty")
     if await SavedCompanyRepository.check_saved(current_applicant.id, company_id):
-        return {"status": "success", "message": "Đã lưu từ trước"}
-    await SavedCompanyRepository.create({"applicant_user_id": current_applicant.id, "company_id": company_id})
-    from app.repositories.company_repository import CompanyRepository
-    from bson import ObjectId
-    await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"save_count": 1}})
-    return {"status": "success", "message": "Đã lưu công ty"}
+        return {"status": "success", "message": "Đã theo dõi từ trước"}
+    await SavedCompanyRepository.create({"applicant_user_id": current_applicant.id, "company_id": company_id,
+                                         "created_at": datetime.now(timezone.utc)})
+    await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"follower_count": 1}})
+    return {"status": "success", "message": "Đã theo dõi công ty"}
 
 @router.delete("/saved-companies/{company_id}")
 async def unsave_company(company_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
-    record = await SavedCompanyRepository.find_one({"applicant_user_id": current_applicant.id, "company_id": company_id})
-    if record:
-        await SavedCompanyRepository.delete(str(record["id"]))
-        from app.repositories.company_repository import CompanyRepository
-        from bson import ObjectId
-        await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"save_count": -1}})
-    return {"status": "success", "message": "Đã bỏ lưu công ty"}
+    deleted = await SavedCompanyRepository.delete_many(
+        {"applicant_user_id": current_applicant.id, "company_id": company_id}
+    )
+    if deleted and ObjectId.is_valid(company_id):
+        await CompanyRepository.update_custom(
+            {"_id": ObjectId(company_id), "follower_count": {"$gte": deleted}},
+            {"$inc": {"follower_count": -deleted}},
+        )
+    return {"status": "success", "message": "Đã hủy theo dõi công ty"}
 
 @router.get("/saved-companies/list")
 async def get_saved_companies(current_applicant: CurrentUser = Depends(require_applicant)):

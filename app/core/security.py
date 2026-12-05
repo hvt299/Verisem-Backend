@@ -174,12 +174,10 @@ async def get_scope_filter(current_user: CurrentUser = Depends(get_current_user)
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Tài khoản HR Member chưa được gắn với công ty nào."
             )
-        scope = {"company_id": current_user.company_id}
-        
-        if getattr(current_user, "department_id", None):
-            scope["department_id"] = current_user.department_id
-            
-        return scope
+        # COR-08: jobs, CVs and applications carry no department_id, so adding it to the
+        # filter hid every record from an HR Member placed in a department. Per-job access
+        # of members is enforced by ensure_job_manager (assigned_hr_ids).
+        return {"company_id": current_user.company_id}
         
     elif current_user.role == UserRole.APPLICANT:
         return {"applicant_user_id": current_user.id}
