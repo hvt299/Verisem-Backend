@@ -89,6 +89,10 @@ metrics of the other two demo CVs, `j1cv01` and `j1cv03`, were re-extracted the 
 (years of experience 5.5 → 7.5 and 4.0 → 6.2; scores 69.19 → 69.14 and 63.20 unchanged). Only
 those 2 CVs and their 2 applications differ, and every result below is unchanged on it.
 
+Snapshot `backup_pre_reset_20261205_164743` (05/12/2026) differs from `105123` only in
+`subscription_plans` (pricing-card text: the self-score quota and AI Mentor lines). Every other
+collection file is byte-identical, so every result below is unchanged on it.
+
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,
   `backup_pre_reset_20261202_162157` and `backup_pre_reset_20261123_111119`, the last one

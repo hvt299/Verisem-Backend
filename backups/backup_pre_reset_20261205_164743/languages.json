@@ -1,0 +1,58 @@
+[
+  {
+    "_id": "6ad74aa5262e4e611a8b8dc6",
+    "canonical_name": "English",
+    "aliases": [
+      "english",
+      "tiếng anh"
+    ]
+  },
+  {
+    "_id": "6ad74aa5262e4e611a8b8dc7",
+    "canonical_name": "Japanese",
+    "aliases": [
+      "japanese",
+      "tiếng nhật"
+    ]
+  },
+  {
+    "_id": "6ad74aa5262e4e611a8b8dc8",
+    "canonical_name": "Chinese",
+    "aliases": [
+      "chinese",
+      "tiếng trung"
+    ]
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dc9",
+    "canonical_name": "Korean",
+    "aliases": [
+      "korean",
+      "tiếng hàn"
+    ]
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dca",
+    "canonical_name": "French",
+    "aliases": [
+      "french",
+      "tiếng pháp"
+    ]
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dcb",
+    "canonical_name": "German",
+    "aliases": [
+      "german",
+      "tiếng đức"
+    ]
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dcc",
+    "canonical_name": "Spanish",
+    "aliases": [
+      "spanish",
+      "tiếng tây ban nha"
+    ]
+  }
+]

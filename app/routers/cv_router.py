@@ -492,7 +492,7 @@ async def upload_cover_letter_for_candidate(
 @router.get("/pool", dependencies=[Depends(require_hr_or_admin)])
 async def get_talent_pool(scope_filter: dict = Depends(get_scope_filter)):
     try:
-        cvs = await CVRepository.find_all(scope_filter, projection={"raw_text": 0, "cv_vector_ref": 0}, limit=500)
+        cvs = await CVRepository.find_all(scope_filter, projection={"raw_text": 0, "cv_vector_ref": 0, "ai_mentor_reviews": 0, "ai_mentor_generating": 0}, limit=500)
         result = []
         for cv in cvs:
             # Chuyển đổi ObjectId thành String

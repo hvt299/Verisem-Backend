@@ -1,3 +1,5 @@
+import csv
+import io
 from fastapi import APIRouter, Depends, HTTPException, Body, BackgroundTasks, Query
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
@@ -304,22 +306,65 @@ async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_fi
         "leaderboard": leaderboard
     }
 
+EXPORT_COLUMNS = ["Hạng", "Họ tên", "Email", "Số điện thoại", "File CV", "Trạng thái", "Nguồn",
+                  "Tổng điểm", "Xếp loại", "Kỹ năng", "Kinh nghiệm", "Học vấn", "Ngữ nghĩa", "Điểm phạt",
+                  "Cảnh báo gian lận", "Ngày nộp"]
+
+
+def _csv_safe(value):
+    # A cell starting with = + - @ is run as a formula by Excel (CSV injection).
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
 @router.get("/{job_id}/export", dependencies=[Depends(require_tier("can_export_analytics"))])
 async def export_job_analytics(
     job_id: str, 
-    format: str = Query("excel", description="Định dạng: excel hoặc pdf"), 
+    format: str = Query("csv", description="Định dạng: csv (mở được bằng Excel)"),
     scope_filter: dict = Depends(get_scope_filter)
 ):
-    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    # COR-15: this used to return a fake download URL. It now streams the ranking as CSV.
+    if format.lower() not in ("csv", "excel"):
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ xuất CSV (mở được bằng Excel).")
+    try:
+        job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Mã Job không hợp lệ")
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch tuyển dụng")
-        
-    # TODO: Tích hợp thư viện Pandas/ReportLab trả về StreamingResponse ở Phase 5
-    return {
-        "status": "success", 
-        "message": f"Yêu cầu xuất báo cáo {format.upper()} đã được tiếp nhận.",
-        "download_url": f"https://s3.cloud/reports/mock_{job_id}.{format}"
-    }
+
+    match_stage = {"job_id": job_id, **(scope_filter or {})}
+    applications = await ApplicationRepository.aggregate_applications([
+        {"$match": match_stage},
+        {"$sort": {"ai_score.total_score": -1}},
+    ])
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(EXPORT_COLUMNS)
+    for rank, app in enumerate(applications, start=1):
+        snap = app.get("cv_snapshot") or {}
+        info = snap.get("candidate_info") or {}
+        score = app.get("ai_score") or {}
+        br = score.get("score_breakdown") or {}
+        fraud = info.get("fraud_analysis") or {}
+        applied = app.get("applied_at")
+        writer.writerow([_csv_safe(v) for v in [
+            rank, info.get("full_name"), info.get("email"), info.get("phone"), snap.get("filename"),
+            app.get("status"), app.get("source"),
+            score.get("total_score"), score.get("match_tier"),
+            br.get("skills_score"), br.get("experience_score"), br.get("education_score"), br.get("nlp_score"),
+            br.get("penalty_score"),
+            "Có" if fraud.get("detected") else "",
+            applied.strftime("%Y-%m-%d %H:%M") if isinstance(applied, datetime) else applied,
+        ]])
+
+    filename = f"verisem_job_{job_id}_ranking.csv"
+    return Response(
+        content="\ufeff" + buf.getvalue(),  # BOM so Excel reads UTF-8 (Vietnamese) correctly
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 @router.get("/dashboard/metrics")
 async def get_dashboard_metrics(

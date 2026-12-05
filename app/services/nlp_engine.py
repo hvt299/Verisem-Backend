@@ -158,10 +158,12 @@ def get_smart_skill_pattern(skill: str) -> str:
         return rf"(?:^|\s|[.,;(]){escaped}\b"
     return rf"\b{escaped}\b"
 
-async def extract_text(file: UploadFile, content: bytes):
-    if file.filename.endswith(".pdf"):
+async def extract_text(file: UploadFile | str, content: bytes):
+    # Accepts an UploadFile or a bare filename. The extension check ignores case (COR-19: "CV.PDF").
+    name = (file if isinstance(file, str) else file.filename or "").lower()
+    if name.endswith(".pdf"):
         return await run_in_threadpool(extract_text_from_pdf, content)
-    elif file.filename.endswith(".docx"):
+    elif name.endswith(".docx"):
         return await run_in_threadpool(extract_text_from_docx, content)
     else:
         raise HTTPException(400, "Định dạng file không hỗ trợ (Chỉ nhận PDF/DOCX)")

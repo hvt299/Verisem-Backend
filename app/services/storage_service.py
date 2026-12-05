@@ -4,9 +4,14 @@ import cloudinary.uploader
 import logging
 from dotenv import load_dotenv
 
+import io
+import re
 import socket
 import ipaddress
-from urllib.parse import urlparse
+import zipfile
+from urllib.parse import urlparse, urljoin, unquote
+
+import httpx
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -81,3 +86,81 @@ def is_safe_url(url: str) -> bool:
     except Exception as e:
         logger.warning(f"SSRF Shield Blocked URL ({url}): {e}")
         return False
+
+# ==========================================================
+# DOWNLOAD A CV FROM A URL (CV library "add from URL")
+# ==========================================================
+class DocumentFetchError(Exception):
+    """The URL did not lead to a readable PDF/DOCX file; the message is shown to the user."""
+
+
+_DRIVE_FILE_ID = re.compile(r"^https?://drive\.google\.com/(?:file/d/([\w-]+)|(?:open|uc)\?(?:.*&)?id=([\w-]+))")
+_MAX_REDIRECTS = 5
+
+
+def to_direct_download_url(url: str) -> str:
+    """A Google Drive share link ('.../file/d/<id>/view') points to an HTML viewer page;
+    rewrite it to the direct download endpoint. Any other URL is returned unchanged."""
+    m = _DRIVE_FILE_ID.match(url.strip())
+    if m:
+        return f"https://drive.google.com/uc?export=download&id={m.group(1) or m.group(2)}"
+    return url.strip()
+
+
+def sniff_document_type(content: bytes) -> str | None:
+    """Detect the type from the bytes, not from the URL or the Content-Type header."""
+    if b"%PDF-" in content[:1024]:
+        return ".pdf"
+    if content[:4] == b"PK\x03\x04":
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as zf:
+                if "word/document.xml" in zf.namelist():
+                    return ".docx"
+        except zipfile.BadZipFile:
+            return None
+    return None
+
+
+def _filename_from_url(url: str, ext: str) -> str:
+    last = unquote(urlparse(url).path.rstrip("/").rsplit("/", 1)[-1])
+    stem = last.rsplit(".", 1)[0] if "." in last else last
+    stem = re.sub(r"[^\w\- ]", "_", stem).strip()[:50] or "url_cv"
+    return f"{stem}{ext}"
+
+
+async def fetch_document_from_url(url: str, max_bytes: int) -> tuple[bytes, str]:
+    """Download a PDF/DOCX from a public URL. Returns (content, filename).
+    Every redirect hop is re-checked with is_safe_url (SSRF), the body is capped at
+    max_bytes while streaming, and the type is detected from the content."""
+    current = to_direct_download_url(url)
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+            for _ in range(_MAX_REDIRECTS + 1):
+                if not is_safe_url(current):
+                    raise DocumentFetchError("URL không hợp lệ hoặc không an toàn.")
+                async with client.stream("GET", current, headers={"User-Agent": "Verisem-CV-Fetcher/1.0"}) as resp:
+                    if resp.is_redirect and resp.headers.get("location"):
+                        current = urljoin(current, resp.headers["location"])
+                        continue
+                    if resp.status_code != 200:
+                        raise DocumentFetchError(f"Không tải được file từ URL (HTTP {resp.status_code}).")
+                    buf = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        buf.extend(chunk)
+                        if len(buf) > max_bytes:
+                            raise DocumentFetchError("Dung lượng file vượt quá 5MB.")
+                    content = bytes(buf)
+                    break
+            else:
+                raise DocumentFetchError("URL chuyển hướng quá nhiều lần.")
+    except httpx.HTTPError as e:
+        logger.warning(f"Tải CV từ URL thất bại ({url}): {e}")
+        raise DocumentFetchError("Không kết nối được tới URL. Vui lòng kiểm tra lại đường dẫn.")
+
+    ext = sniff_document_type(content)
+    if not ext:
+        raise DocumentFetchError(
+            "URL không trỏ tới file PDF/DOCX. Hãy dùng link tải trực tiếp "
+            "(Google Drive: chia sẻ 'Bất kỳ ai có đường liên kết') hoặc tải file lên."
+        )
+    return content, _filename_from_url(url, ext)

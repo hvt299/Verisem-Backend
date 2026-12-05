@@ -25,9 +25,11 @@ from app.services.analytics_service import AnalyticsService
 from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv
 from app.services.vector_engine import compress_cv_data, get_cv_embeddings, get_top_contributing_sentences
 from app.services.document_forensics import detect_hidden_text
-from app.services.ai_scoring_service import build_scoring_input
+from app.services.ai_scoring_service import build_scoring_input, AIScoringService
 from app.middleware.rate_limit import limiter, user_key
-from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url
+from app.middleware.subscription import get_action_cost
+from app.services import ai_mentor_service
+from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url, fetch_document_from_url, DocumentFetchError
 from typing import Optional
 
 router = APIRouter(prefix="/api/v1/apply", tags=["Applicant"])
@@ -230,6 +232,36 @@ class AddCoverLetterUrlRequest(BaseModel):
 async def get_applicant_plan_features(user_id: str) -> dict:
     return await SubscriptionService.get_features(OWNER_APPLICANT, user_id)
 
+def _library_cv_doc(display_name, is_primary, filename, file_url, raw_text, cv_data, fraud_result, cv_vector, applicant):
+    """CV library document built from an analysed file (upload or URL)."""
+    return {
+        "display_name": display_name,
+        "is_primary": is_primary,
+        "filename": filename,
+        "file_url": file_url,
+        "raw_text": raw_text,
+        "cv_vector_ref": cv_vector,
+        "candidate_info": {
+            "full_name": cv_data.get("candidate_name"),
+            "email": cv_data.get("email") or applicant.email,
+            "phone": cv_data.get("phone"),
+            "github": cv_data.get("github"),
+            "linkedin": cv_data.get("linkedin"),
+            "portfolio": cv_data.get("portfolio", []),
+            "education_level": cv_data.get("education_level", "Không đề cập"),
+            "years_of_experience": cv_data.get("years_of_experience", 0),
+            "skill_experience": cv_data.get("skill_experience", {}),
+            "languages": cv_data.get("languages", []),
+            "certifications": cv_data.get("certifications", []),
+            "job_hops": cv_data.get("job_hops", 1),
+            "gap_months": cv_data.get("gap_months", 0),
+            "fraud_analysis": fraud_result
+        },
+        "extracted_skills": cv_data.get("skills", []),
+        "owner_user_id": applicant.id,
+        "created_at": datetime.now(timezone.utc)
+    }
+
 @router.post("/library/upload")
 @limiter.limit("10/minute", key_func=user_key)
 async def upload_cv_to_library(
@@ -277,33 +309,8 @@ async def upload_cv_to_library(
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV. Vui lòng xóa bớt hoặc nâng cấp gói cước."
         )
     
-    cv_doc = {
-        "display_name": display_name,
-        "is_primary": is_primary,
-        "filename": file.filename,
-        "file_url": file_url,
-        "raw_text": raw_text,
-        "cv_vector_ref": cv_vector,
-        "candidate_info": {
-            "full_name": cv_data.get("candidate_name"),
-            "email": cv_data.get("email") or current_applicant.email,
-            "phone": cv_data.get("phone"),
-            "github": cv_data.get("github"),
-            "linkedin": cv_data.get("linkedin"),
-            "portfolio": cv_data.get("portfolio", []),
-            "education_level": cv_data.get("education_level", "Không đề cập"),
-            "years_of_experience": cv_data.get("years_of_experience", 0),
-            "skill_experience": cv_data.get("skill_experience", {}),
-            "languages": cv_data.get("languages", []),
-            "certifications": cv_data.get("certifications", []),
-            "job_hops": cv_data.get("job_hops", 1),
-            "gap_months": cv_data.get("gap_months", 0),
-            "fraud_analysis": fraud_result
-        },
-        "extracted_skills": cv_data.get("skills", []),
-        "owner_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
+    cv_doc = _library_cv_doc(display_name, is_primary, file.filename, file_url, raw_text,
+                             cv_data, fraud_result, cv_vector, current_applicant)
     
     cv_id = await CVRepository.create(cv_doc)
     return {
@@ -334,34 +341,30 @@ async def add_cv_via_url(
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV."
         )
 
-    is_primary = True if existing_cvs == 0 else False
-    
-    cv_doc = {
-        "display_name": payload.display_name,
-        "is_primary": is_primary,
-        "filename": payload.url.split('/')[-1][:50] or "url_cv",
-        "file_url": payload.url,
-        "raw_text": "",
-        "cv_vector_ref": [],
-        "candidate_info": {
-            "email": current_applicant.email,
-            "education_level": "Không đề cập",
-            "years_of_experience": 0,
-            "job_hops": 1,
-            "gap_months": 0
-        },
-        "extracted_skills": [],
-        "owner_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
-    
+    # The URL is downloaded and analysed like an upload; before, the CV was stored with
+    # no text, skills or vector, so every score against it was close to 0.
+    try:
+        content, filename = await fetch_document_from_url(payload.url, MAX_FILE_SIZE)
+    except DocumentFetchError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    raw_text, cv_data, fraud_result, cv_vector = await AIScoringService.process_uploaded_cv(filename, content, filename)
+    if not raw_text.strip():
+        raise HTTPException(status_code=400, detail="Không thể đọc nội dung file")
+
+    existing_cvs = await CVRepository.count_documents({"owner_user_id": current_applicant.id})
+    if existing_cvs >= max_uploads:
+        raise HTTPException(status_code=403, detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV.")
+
+    cv_doc = _library_cv_doc(payload.display_name, existing_cvs == 0, filename, payload.url, raw_text,
+                             cv_data, fraud_result, cv_vector, current_applicant)
     cv_id = await CVRepository.create(cv_doc)
     return {
         "status": "success",
         "cv_document_id": str(cv_id),
         "file_url": payload.url,
-        "filename": cv_doc["filename"],
-        "message": "Đã thêm CV từ URL (Lưu ý: CV từ URL sẽ không được AI bóc tách tự động)"
+        "filename": filename,
+        "message": "Đã thêm và phân tích CV từ URL"
     }
 
 @router.post("/jobs/{job_id}")
@@ -475,7 +478,7 @@ async def apply_to_job(
 async def get_my_cv_library(current_applicant: CurrentUser = Depends(require_applicant)):
     cvs = await CVRepository.find_all(
         {"owner_user_id": current_applicant.id}, 
-        projection={"raw_text": 0, "cv_vector_ref": 0},
+        projection={"raw_text": 0, "cv_vector_ref": 0, "ai_mentor_reviews": 0, "ai_mentor_generating": 0},
         limit=10
     )
     for cv in cvs:
@@ -540,6 +543,65 @@ async def self_score_cv(
         # Forensics findings live on the CV document, not in ai_score (COR-13)
         "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {}
     }
+
+class AIMentorRequest(BaseModel):
+    job_id: str
+    cv_document_id: str
+
+
+@router.post("/ai-mentor")
+@limiter.limit("5/minute", key_func=user_key)
+async def ai_mentor_review(
+    request: Request,
+    response: Response,
+    payload: AIMentorRequest,
+    current_applicant: CurrentUser = Depends(require_applicant)
+):
+    """AI Mentor (COR-22): suggestions to rewrite sentences of the CV for one job.
+    Needs the plan flag can_use_ai_cv_review and costs APPLICANT_AI_CV_REVIEW credits; a review
+    already made for this CV and this version of the job is returned again for free."""
+    features = await get_applicant_plan_features(current_applicant.id)
+    if not features.get("can_use_ai_cv_review"):
+        raise HTTPException(status_code=403, detail="Gói cước hiện tại chưa mở khóa AI Mentor. Vui lòng nâng cấp gói.")
+    if not ObjectId.is_valid(payload.job_id) or not ObjectId.is_valid(payload.cv_document_id):
+        raise HTTPException(status_code=400, detail="Mã Job hoặc CV không hợp lệ")
+
+    job = await JobRepository.find_one({"_id": ObjectId(payload.job_id)})
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy vị trí tuyển dụng")
+    cv_doc = await CVRepository.find_one({"_id": ObjectId(payload.cv_document_id), "owner_user_id": current_applicant.id})
+    if not cv_doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
+    if not (cv_doc.get("raw_text") or "").strip():
+        raise HTTPException(status_code=400, detail="CV chưa có nội dung văn bản để phân tích.")
+
+    cached = ai_mentor_service.cached_review(cv_doc, payload.job_id, job)
+    if cached:
+        return {"status": "success", "cached": True, "credits_charged": 0, "data": cached}
+
+    if not await ai_mentor_service.claim(payload.cv_document_id, payload.job_id):
+        raise HTTPException(status_code=409, detail="AI Mentor đang phân tích CV này, vui lòng chờ giây lát.")
+
+    cost, parts = 0, []
+    try:
+        cost = get_action_cost(ai_mentor_service.ACTION_TYPE)
+        if cost > 0:
+            parts = await SubscriptionService.consume_credits(
+                OWNER_APPLICANT, current_applicant.id, current_applicant.id, cost, ai_mentor_service.ACTION_TYPE)
+            if parts is None:
+                raise HTTPException(status_code=402, detail=f"AI Mentor cần {cost} Credit AI. Số dư không đủ, vui lòng nạp thêm.")
+        review = await ai_mentor_service.generate(cv_doc, job)
+        if not review:
+            raise HTTPException(status_code=502, detail="AI Mentor chưa đưa ra được gợi ý lúc này. Credit đã được hoàn lại, vui lòng thử lại sau.")
+    except BaseException:
+        await ai_mentor_service.release(payload.cv_document_id, payload.job_id)
+        if parts:
+            await SubscriptionService.refund_credits(OWNER_APPLICANT, current_applicant.id, current_applicant.id, parts,
+                                                     reason=f"REFUND_{ai_mentor_service.ACTION_TYPE}")
+        raise
+
+    await ai_mentor_service.save(payload.cv_document_id, payload.job_id, review)
+    return {"status": "success", "cached": False, "credits_charged": cost, "data": review}
 
 @router.delete("/library/{cv_id}")
 async def delete_cv_from_library(cv_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
