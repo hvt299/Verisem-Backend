@@ -134,9 +134,9 @@
     ],
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-12-02 08:25:02.872000",
-    "view_count": 376,
-    "save_count": 45,
-    "num_applications": 10,
+    "view_count": 381,
+    "save_count": 0,
+    "num_applications": 13,
     "jd_search_text": "fpt software đang tìm kiếm 02 kỹ sư fullstack cao cấp (senior fullstack engineer) để dẫn dắt kỹ thuật và phát triển hệ sinh thái phần mềm enterprise quy mô lớn cho các đối tác quốc tế tại nhật bản và bắc mỹ. bạn sẽ chịu trách nhiệm thiết kế kiến trúc hệ thống microservices, phát triển các api hiệu năng cao và xây dựng giao diện ứng dụng web mượt mà, bảo mật. - tối thiểu 4 năm kinh nghiệm phát triển phần mềm web fullstack với react.js và node.js/typescript.\n- thành thạo kiến trúc microservices, restful api và cơ sở dữ liệu quan hệ postgresql (tối ưu hóa query, index, transaction).\n- có kinh nghiệm với docker container, redis caching và triển khai hệ thống trên aws cloud.\n- tốt nghiệp đại học chuyên ngành cntt / kỹ thuật phần mềm hoặc tương đương.\n- trình độ tiếng anh giao tiếp tốt (tương đương toeic 700+ hoặc ielts 6.0+). - mức lương cạnh tranh: 35.000.000 - 55.000.000 vnđ/tháng + thưởng dự án và tháng lương 13.\n- gói bảo hiểm fpt care cao cấp cho nhân viên và người thân.\n- cơ hội onsite nhật bản, mỹ, singapore ngắn và dài hạn.\n- làm việc hybrid linh hoạt (2 ngày làm việc tại nhà/tuần).\n- môi trường làm việc chuẩn quốc tế, trang thiết bị macbook pro hiện đại.",
     "jd_vector_ref": [
       -0.06806406378746033,
@@ -1163,7 +1163,720 @@
       0.006284760311245918,
       -0.03413191810250282,
       0.0028815115801990032
-    ]
+    ],
+    "talent_discovery": {
+      "generated_at": "2026-12-06 13:37:51.465000",
+      "jd_updated_at": "2026-12-02 08:25:02.872000",
+      "total_scanned": 25,
+      "results": [
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa993",
+          "full_name": "Nguyễn Hoàng Long",
+          "headline": "Lead Fullstack Engineer | 5.5 năm kinh nghiệm React.js, Node.js, TypeScript & AWS",
+          "location": "Hà Nội",
+          "expected_salary_min": 38000000,
+          "expected_salary_max": 57000000,
+          "years_of_experience": 5.5,
+          "education_level": "Cử nhân",
+          "total_score": 88.62,
+          "match_tier": "STRONG_MATCH",
+          "badges": [
+            {
+              "type": "EXPERIENCE",
+              "label": "Vượt kỳ vọng kinh nghiệm",
+              "color": "purple"
+            }
+          ],
+          "matched_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api",
+            "docker",
+            "redis",
+            "next.js"
+          ],
+          "missing_skills": []
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa994",
+          "full_name": "Trần Minh Quang",
+          "headline": "Senior Fullstack Developer | 4.5 năm kinh nghiệm React, NestJS & PostgreSQL",
+          "location": "Hà Nội",
+          "expected_salary_min": 35200000,
+          "expected_salary_max": 52800000,
+          "years_of_experience": 4.5,
+          "education_level": "Cử nhân",
+          "total_score": 85.32,
+          "match_tier": "STRONG_MATCH",
+          "badges": [
+            {
+              "type": "EXPERIENCE",
+              "label": "Vượt kỳ vọng kinh nghiệm",
+              "color": "purple"
+            }
+          ],
+          "matched_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api",
+            "docker",
+            "redis",
+            "next.js"
+          ],
+          "missing_skills": []
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa995",
+          "full_name": "Lê Tuấn Kiệt",
+          "headline": "Fullstack Web Engineer | 4 năm kinh nghiệm ReactJS, NodeJS & Cloud Services",
+          "location": "Hà Nội",
+          "expected_salary_min": 32800000,
+          "expected_salary_max": 49200000,
+          "years_of_experience": 4.0,
+          "education_level": "Cử nhân",
+          "total_score": 82.92,
+          "match_tier": "STRONG_MATCH",
+          "badges": [],
+          "matched_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api",
+            "docker",
+            "redis"
+          ],
+          "missing_skills": []
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa996",
+          "full_name": "Phạm Quỳnh Anh",
+          "headline": "Fullstack Developer | 3.5 năm kinh nghiệm React.js, Node.js & UI/UX Optimization",
+          "location": "Hà Nội",
+          "expected_salary_min": 30800000,
+          "expected_salary_max": 46200000,
+          "years_of_experience": 3.5,
+          "education_level": "Cử nhân",
+          "total_score": 76.79,
+          "match_tier": "STRONG_MATCH",
+          "badges": [],
+          "matched_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api",
+            "next.js"
+          ],
+          "missing_skills": []
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa997",
+          "full_name": "Vũ Hải Đăng",
+          "headline": "Web Developer | 3 năm kinh nghiệm ReactJS, NodeJS & MySQL",
+          "location": "Hà Nội",
+          "expected_salary_min": 28000000,
+          "expected_salary_max": 42000000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 66.36,
+          "match_tier": "POTENTIAL_MATCH",
+          "badges": [],
+          "matched_skills": [
+            "react",
+            "node.js",
+            "postgresql",
+            "restful api",
+            "docker"
+          ],
+          "missing_skills": [
+            "typescript"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa99d",
+          "full_name": "Đặng Quốc Huy",
+          "headline": "Senior AI Backend Engineer | 4.5 năm Python, FastAPI, PyTorch & Vector Database",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 37600000,
+          "expected_salary_max": 56400000,
+          "years_of_experience": 4.5,
+          "education_level": "Thạc sĩ",
+          "total_score": 27.4,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "EXPERIENCE",
+              "label": "Vượt kỳ vọng kinh nghiệm",
+              "color": "purple"
+            },
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker",
+            "redis"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa99e",
+          "full_name": "Ngô Tuấn Anh",
+          "headline": "Backend Python Developer | 3.5 năm kinh nghiệm FastAPI, PyTorch & Microservices",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 34800000,
+          "expected_salary_max": 52200000,
+          "years_of_experience": 3.5,
+          "education_level": "Cử nhân",
+          "total_score": 26.28,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker",
+            "redis"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9a7",
+          "full_name": "Tạ Đình Phong",
+          "headline": "Lead Cloud & DevOps Engineer | 5 năm kinh nghiệm AWS, Kubernetes, Terraform & CI/CD",
+          "location": "Hà Nội",
+          "expected_salary_min": 38000000,
+          "expected_salary_max": 57000000,
+          "years_of_experience": 5.0,
+          "education_level": "Cử nhân",
+          "total_score": 24.72,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "EXPERIENCE",
+              "label": "Vượt kỳ vọng kinh nghiệm",
+              "color": "purple"
+            },
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9b1",
+          "full_name": "Lê Hoàng Long",
+          "headline": "Senior Mobile Developer | 4 năm kinh nghiệm Flutter, Dart & Clean Architecture",
+          "location": "Hà Nội",
+          "expected_salary_min": 37200000,
+          "expected_salary_max": 55800000,
+          "years_of_experience": 4.0,
+          "education_level": "Cử nhân",
+          "total_score": 24.65,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "restful api"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9a8",
+          "full_name": "Bùi Đức Anh",
+          "headline": "Senior DevOps Engineer | 4 năm kinh nghiệm AWS, Kubernetes & GitOps",
+          "location": "Hà Nội",
+          "expected_salary_min": 35600000,
+          "expected_salary_max": 53400000,
+          "years_of_experience": 4.0,
+          "education_level": "Cử nhân",
+          "total_score": 24.12,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9b2",
+          "full_name": "Nguyễn Thị Thu Hà",
+          "headline": "Mobile Software Engineer | 3.5 năm Flutter & Native Android",
+          "location": "Hà Nội",
+          "expected_salary_min": 34400000,
+          "expected_salary_max": 51600000,
+          "years_of_experience": 3.5,
+          "education_level": "Cử nhân",
+          "total_score": 23.02,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "restful api"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9ab",
+          "full_name": "Phan Văn Hậu",
+          "headline": "System Administrator chuyển hướng DevOps | 3.5 năm Linux & Docker",
+          "location": "Hà Nội",
+          "expected_salary_min": 27600000,
+          "expected_salary_max": 41400000,
+          "years_of_experience": 3.75,
+          "education_level": "Cử nhân",
+          "total_score": 22.39,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9a9",
+          "full_name": "Nguyễn Trọng Đại",
+          "headline": "DevOps Engineer | 3.5 năm kinh nghiệm Docker, K8s, CI/CD & Linux Administration",
+          "location": "Hà Nội",
+          "expected_salary_min": 32800000,
+          "expected_salary_max": 49200000,
+          "years_of_experience": 3.5,
+          "education_level": "Cử nhân",
+          "total_score": 21.75,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9a1",
+          "full_name": "Dương Đức Minh",
+          "headline": "Python Developer | 2.5 năm kinh nghiệm Django, Flask & REST API",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 28400000,
+          "expected_salary_max": 42600000,
+          "years_of_experience": 2.5,
+          "education_level": "Cử nhân",
+          "total_score": 20.62,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "postgresql",
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9bb",
+          "full_name": "Nguyễn Thùy Dương",
+          "headline": "Lead Data Analyst | 4 năm kinh nghiệm Phân tích Dữ liệu Ngân hàng, SQL, Power BI & Python",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 37600000,
+          "expected_salary_max": 56400000,
+          "years_of_experience": 4.0,
+          "education_level": "Thạc sĩ",
+          "total_score": 20.52,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa99f",
+          "full_name": "Võ Hoài Nam",
+          "headline": "AI Backend Engineer | 3 năm kinh nghiệm Python, FastAPI, MongoDB & Docker",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 32400000,
+          "expected_salary_max": 48600000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 19.61,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker",
+            "redis"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9b4",
+          "full_name": "Phạm Tuấn Khang",
+          "headline": "Cross-platform Mobile Developer | 2.5 năm Flutter & React Native",
+          "location": "Hà Nội",
+          "expected_salary_min": 30000000,
+          "expected_salary_max": 45000000,
+          "years_of_experience": 2.5,
+          "education_level": "Cử nhân",
+          "total_score": 18.8,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "react",
+            "restful api"
+          ],
+          "missing_skills": [
+            "node.js",
+            "typescript",
+            "postgresql"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9a0",
+          "full_name": "Phan Thùy Trang",
+          "headline": "Python Backend Developer | 3 năm kinh nghiệm FastAPI, Django & Docker",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 31200000,
+          "expected_salary_max": 46800000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 18.53,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9aa",
+          "full_name": "Lê Hồng Sơn",
+          "headline": "Cloud Engineer | 3 năm kinh nghiệm AWS Cloud & GitHub Actions",
+          "location": "Hà Nội",
+          "expected_salary_min": 30400000,
+          "expected_salary_max": 45600000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 17.61,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "docker"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9b3",
+          "full_name": "Trần Đình Trọng",
+          "headline": "Flutter Developer | 3 năm kinh nghiệm BLoC Pattern & UI Animation",
+          "location": "Hà Nội",
+          "expected_salary_min": 32000000,
+          "expected_salary_max": 48000000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 17.35,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "restful api"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9bc",
+          "full_name": "Trần Văn Khang",
+          "headline": "Senior BI Analyst | 3.5 năm kinh nghiệm SQL, Power BI & Data Modeling",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 35200000,
+          "expected_salary_max": 52800000,
+          "years_of_experience": 3.5,
+          "education_level": "Cử nhân",
+          "total_score": 16.82,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9bd",
+          "full_name": "Lê Minh Tú",
+          "headline": "Data Analyst | 3 năm kinh nghiệm SQL, Power BI & Financial Reporting",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 32400000,
+          "expected_salary_max": 48600000,
+          "years_of_experience": 3.0,
+          "education_level": "Cử nhân",
+          "total_score": 13.29,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9b5",
+          "full_name": "Đoàn Thế Anh",
+          "headline": "Flutter Developer | 2 năm kinh nghiệm phát triển ứng dụng E-Commerce",
+          "location": "Hà Nội",
+          "expected_salary_min": 27200000,
+          "expected_salary_max": 40800000,
+          "years_of_experience": 2.0,
+          "education_level": "Cử nhân",
+          "total_score": 11.21,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [
+            "restful api"
+          ],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9be",
+          "full_name": "Phạm Phương Thảo",
+          "headline": "BI Specialist | 2.5 năm kinh nghiệm Power BI, SQL & Data Visualization",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 30800000,
+          "expected_salary_max": 46200000,
+          "years_of_experience": 2.5,
+          "education_level": "Cử nhân",
+          "total_score": 10.07,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        },
+        {
+          "applicant_user_id": "6ad888569c14d537c74aa9bf",
+          "full_name": "Vũ Tuấn Kiệt",
+          "headline": "Data Analyst | 2 năm kinh nghiệm SQL & Google Data Studio",
+          "location": "Hồ Chí Minh",
+          "expected_salary_min": 28000000,
+          "expected_salary_max": 42000000,
+          "years_of_experience": 2.0,
+          "education_level": "Cử nhân",
+          "total_score": 6.44,
+          "match_tier": "NOT_RECOMMENDED",
+          "badges": [
+            {
+              "type": "KNOCKOUT",
+              "label": "Thiếu yêu cầu cứng: react, node.js",
+              "color": "red"
+            }
+          ],
+          "matched_skills": [],
+          "missing_skills": [
+            "react",
+            "node.js",
+            "typescript",
+            "postgresql",
+            "restful api"
+          ]
+        }
+      ]
+    }
   },
   {
     "_id": "6ad88827b5c6b8a420364d05",
@@ -1298,7 +2011,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 350,
-    "save_count": 45,
+    "save_count": 0,
     "num_applications": 10,
     "jd_search_text": "vng tìm kiếm kỹ sư backend ai phát triển thế hệ sản phẩm số thông minh tiếp theo cho hệ sinh thái zalo & game. bạn sẽ trực tiếp tham gia xây dựng các dịch vụ ai microservices hiệu năng cao, tích hợp mô hình ngôn ngữ lớn (llm), vector search (milvus/faiss) và xử lý dữ liệu lớn thời gian thực. - tối thiểu 2.5 năm kinh nghiệm lập trình backend bằng python, thành thạo framework fastapi/asynchronous.\n- hiểu sâu về deep learning, machine learning và sử dụng thành thạo pytorch hoặc tensorflow.\n- có kinh nghiệm thực chiến với vector database (milvus, qdrant, chromadb) và thư viện langchain.\n- thành thạo mongodb, redis, đóng gói container docker.\n- khả năng đọc hiểu tài liệu nghiên cứu ai bằng tiếng anh tốt. - mức thu nhập: 25.000.000 - 45.000.000 vnđ/tháng + esop thưởng cổ phần theo hiệu quả công việc.\n- khu phức hợp vng campus chuẩn silicon valley: phòng gym, hồ bơi, căng-tin miễn phí đồ ăn/thức uống cả ngày.\n- gói bảo hiểm sức khỏe quốc tế pvi.\n- được cấp máy tính mac studio / alienware chuyên dụng train model.",
     "jd_vector_ref": [
@@ -2465,7 +3178,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 352,
-    "save_count": 45,
+    "save_count": 0,
     "num_applications": 10,
     "jd_search_text": "viettel solutions cần tuyển 01 chuyên gia devops & hạ tầng điện toán đám mây để quy hoạch, xây dựng và tối ưu hóa hạ tầng viễn thông/nền tảng số phục vụ hàng chục triệu người dùng. chịu trách nhiệm kiến trúc đa vùng trên aws, cụm kubernetes tự động mở rộng và đường ống ci/cd bảo mật chuẩn devsecops. - tối thiểu 3.5 năm kinh nghiệm thực chiến về cloud aws và điều phối container kubernetes (eks/k8s on-premise).\n- thành thạo infrastructure as code (iac) với terraform/cloudformation.\n- làm chủ các công cụ ci/cd: gitlab ci, github actions, jenkins, argocd.\n- có kiến thức vững chắc về linux kernel, network security, zero-trust architecture.\n- ưu tiên ứng viên có chứng chỉ aws devops professional hoặc cka (certified kubernetes administrator). - mức lương: 32.000.000 - 50.000.000 vnđ/tháng + phụ cấp quân đội, thưởng các dịp lễ lớn lên đến 4-6 tháng lương/năm.\n- cơ hội thăng tiến trở thành solution architect hoặc giám đốc kỹ thuật hạ tầng.\n- được tài trợ 100% kinh phí thi các chứng chỉ quốc tế cấp cao (cka, aws pro, cissp).",
     "jd_vector_ref": [
@@ -3620,7 +4333,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-12-02 08:25:02.872000",
     "view_count": 350,
-    "save_count": 45,
+    "save_count": 0,
     "num_applications": 10,
     "jd_search_text": "vnpay tìm kiếm kỹ sư lập trình di động (mobile engineer) phát triển ứng dụng ví vnpay và các giải pháp thanh toán điện tử trên nền tảng android/ios. bạn sẽ phát triển các module thanh toán, quét mã qr, chuyển tiền, liên kết thẻ ngân hàng đảm bảo bảo mật tài chính khắt khe theo tiêu chuẩn pci-dss. - tối thiểu 2 năm kinh nghiệm lập trình ứng dụng di động bằng flutter & dart.\n- nắm vững kiến trúc phần mềm clean architecture, bloc pattern / riverpod state management.\n- kinh nghiệm tích hợp restful api, websocket, mã hóa dữ liệu (rsa, aes) và bảo mật ứng dụng di động.\n- đã từng có ứng dụng phát hành trực tiếp lên google play store và apple app store.\n- khả năng tư duy logic tốt, cẩn trọng trong từng dòng code tài chính. - mức lương: 22.000.000 - 38.000.000 vnđ/tháng + thưởng doanh thu định kỳ.\n- khám sức khỏe định kỳ vip hàng năm tại bệnh viện quốc tế thu cúc/vinmec.\n- trợ cấp ăn trưa, gửi xe và đào tạo chứng chỉ tài chính công nghệ.",
     "jd_vector_ref": [
@@ -4792,7 +5505,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-12-02 12:44:49.678000",
     "view_count": 350,
-    "save_count": 45,
+    "save_count": 0,
     "num_applications": 10,
     "jd_search_text": "techcombank tuyển dụng chuyên viên phân tích dữ liệu cao cấp (senior data analyst) thuộc khối phân tích dữ liệu & ai. bạn sẽ biến dữ liệu hàng triệu khách hàng thành những thông tin chi tiết hữu ích (actionable insights) phục vụ chiến lược sản phẩm thẻ, tín dụng và phòng chống gian lận giao dịch. - tối thiểu 2.5 năm kinh nghiệm trong vai trò data analyst / bi analyst trong lĩnh vực tài chính, ngân hàng hoặc e-commerce.\n- kỹ năng truy vấn sql xuất sắc (viết các stored procedure phức tạp, window functions, tối ưu query).\n- sử dụng thành thạo power bi, viết dax phức tạp và thiết kế data model chuẩn star/snowflake schema.\n- biết sử dụng python (pandas, numpy, matplotlib) để phân tích thống kê và tự động hóa báo cáo.\n- kỹ năng giao tiếp và thuyết trình dữ liệu (data storytelling) trước ban lãnh đạo tốt. - mức lương: 24.000.000 - 40.000.000 vnđ/tháng + thưởng hiệu suất cuối năm từ 3 - 5 tháng lương.\n- vay vốn ngân hàng với lãi suất ưu đãi đặc biệt dành cho cán bộ nhân viên techcombank.\n- trải nghiệm môi trường làm việc agile số 1 ngành ngân hàng tại việt nam.",
     "jd_vector_ref": [
@@ -5924,7 +6637,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 90,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -7056,7 +7769,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 92,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tìm kiếm, thiết lập quan hệ và đàm phán hợp đồng cung ứng sản phẩm dịch vụ với các đối tác doanh nghiệp lớn. duy trì và chăm sóc danh mục khách hàng trọng điểm, đảm bảo hoàn thành chỉ tiêu doanh số định kỳ. - tối thiểu 2 năm kinh nghiệm sales b2b trong ngành hàng tiêu dùng/phân phối.\n- kỹ năng giao tiếp, đàm phán thương lượng và thuyết trình xuất sắc.\n- sử dụng thành thạo phần mềm crm và ms office. - lương cứng: 18 - 32 triệu + hoa hồng doanh số không giới hạn (thu nhập lên đến 40-50 triệu/tháng).\n- phụ cấp công tác phí, xăng xe, điện thoại đầy đủ.",
     "jd_vector_ref": [
@@ -8188,7 +8901,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 94,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tìm kiếm, thiết lập quan hệ và đàm phán hợp đồng cung ứng sản phẩm dịch vụ với các đối tác doanh nghiệp lớn. duy trì và chăm sóc danh mục khách hàng trọng điểm, đảm bảo hoàn thành chỉ tiêu doanh số định kỳ. - tối thiểu 2 năm kinh nghiệm sales b2b trong ngành hàng tiêu dùng/phân phối.\n- kỹ năng giao tiếp, đàm phán thương lượng và thuyết trình xuất sắc.\n- sử dụng thành thạo phần mềm crm và ms office. - lương cứng: 18 - 32 triệu + hoa hồng doanh số không giới hạn (thu nhập lên đến 40-50 triệu/tháng).\n- phụ cấp công tác phí, xăng xe, điện thoại đầy đủ.",
     "jd_vector_ref": [
@@ -9320,7 +10033,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 96,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tìm kiếm, thiết lập quan hệ và đàm phán hợp đồng cung ứng sản phẩm dịch vụ với các đối tác doanh nghiệp lớn. duy trì và chăm sóc danh mục khách hàng trọng điểm, đảm bảo hoàn thành chỉ tiêu doanh số định kỳ. - tối thiểu 2 năm kinh nghiệm sales b2b trong ngành hàng tiêu dùng/phân phối.\n- kỹ năng giao tiếp, đàm phán thương lượng và thuyết trình xuất sắc.\n- sử dụng thành thạo phần mềm crm và ms office. - lương cứng: 18 - 32 triệu + hoa hồng doanh số không giới hạn (thu nhập lên đến 40-50 triệu/tháng).\n- phụ cấp công tác phí, xăng xe, điện thoại đầy đủ.",
     "jd_vector_ref": [
@@ -10452,7 +11165,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 98,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tìm kiếm, thiết lập quan hệ và đàm phán hợp đồng cung ứng sản phẩm dịch vụ với các đối tác doanh nghiệp lớn. duy trì và chăm sóc danh mục khách hàng trọng điểm, đảm bảo hoàn thành chỉ tiêu doanh số định kỳ. - tối thiểu 2 năm kinh nghiệm sales b2b trong ngành hàng tiêu dùng/phân phối.\n- kỹ năng giao tiếp, đàm phán thương lượng và thuyết trình xuất sắc.\n- sử dụng thành thạo phần mềm crm và ms office. - lương cứng: 18 - 32 triệu + hoa hồng doanh số không giới hạn (thu nhập lên đến 40-50 triệu/tháng).\n- phụ cấp công tác phí, xăng xe, điện thoại đầy đủ.",
     "jd_vector_ref": [
@@ -11584,7 +12297,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 100,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tìm kiếm, thiết lập quan hệ và đàm phán hợp đồng cung ứng sản phẩm dịch vụ với các đối tác doanh nghiệp lớn. duy trì và chăm sóc danh mục khách hàng trọng điểm, đảm bảo hoàn thành chỉ tiêu doanh số định kỳ. - tối thiểu 2 năm kinh nghiệm sales b2b trong ngành hàng tiêu dùng/phân phối.\n- kỹ năng giao tiếp, đàm phán thương lượng và thuyết trình xuất sắc.\n- sử dụng thành thạo phần mềm crm và ms office. - lương cứng: 18 - 32 triệu + hoa hồng doanh số không giới hạn (thu nhập lên đến 40-50 triệu/tháng).\n- phụ cấp công tác phí, xăng xe, điện thoại đầy đủ.",
     "jd_vector_ref": [
@@ -12723,7 +13436,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 102,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "lên kế hoạch và thực thi các chiến dịch quảng cáo đa kênh (facebook, google, tiktok) nhằm tối ưu hóa chi phí thu hút khách hàng tiềm năng (cpa, cpl). đo lường, phân tích hiệu quả chiến dịch và báo cáo roi cho ban giám đốc. - tối thiểu 2 năm kinh nghiệm trực tiếp quản lý ngân sách quảng cáo từ 100 triệu/tháng trở lên.\n- nắm vững công cụ phân tích google analytics, meta business suite.\n- tư duy sáng tạo, nhanh nhạy với xu hướng truyền thông mạng xã hội. - mức lương: 20 - 35 triệu vnđ/tháng + thưởng hiệu quả chiến dịch (kpi bonus).\n- được cấp ngân sách thử nghiệm các kênh truyền thông mới.",
     "jd_vector_ref": [
@@ -13862,7 +14575,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 104,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "lên kế hoạch và thực thi các chiến dịch quảng cáo đa kênh (facebook, google, tiktok) nhằm tối ưu hóa chi phí thu hút khách hàng tiềm năng (cpa, cpl). đo lường, phân tích hiệu quả chiến dịch và báo cáo roi cho ban giám đốc. - tối thiểu 2 năm kinh nghiệm trực tiếp quản lý ngân sách quảng cáo từ 100 triệu/tháng trở lên.\n- nắm vững công cụ phân tích google analytics, meta business suite.\n- tư duy sáng tạo, nhanh nhạy với xu hướng truyền thông mạng xã hội. - mức lương: 20 - 35 triệu vnđ/tháng + thưởng hiệu quả chiến dịch (kpi bonus).\n- được cấp ngân sách thử nghiệm các kênh truyền thông mới.",
     "jd_vector_ref": [
@@ -15001,7 +15714,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 106,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "lên kế hoạch và thực thi các chiến dịch quảng cáo đa kênh (facebook, google, tiktok) nhằm tối ưu hóa chi phí thu hút khách hàng tiềm năng (cpa, cpl). đo lường, phân tích hiệu quả chiến dịch và báo cáo roi cho ban giám đốc. - tối thiểu 2 năm kinh nghiệm trực tiếp quản lý ngân sách quảng cáo từ 100 triệu/tháng trở lên.\n- nắm vững công cụ phân tích google analytics, meta business suite.\n- tư duy sáng tạo, nhanh nhạy với xu hướng truyền thông mạng xã hội. - mức lương: 20 - 35 triệu vnđ/tháng + thưởng hiệu quả chiến dịch (kpi bonus).\n- được cấp ngân sách thử nghiệm các kênh truyền thông mới.",
     "jd_vector_ref": [
@@ -16140,7 +16853,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 108,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "lên kế hoạch và thực thi các chiến dịch quảng cáo đa kênh (facebook, google, tiktok) nhằm tối ưu hóa chi phí thu hút khách hàng tiềm năng (cpa, cpl). đo lường, phân tích hiệu quả chiến dịch và báo cáo roi cho ban giám đốc. - tối thiểu 2 năm kinh nghiệm trực tiếp quản lý ngân sách quảng cáo từ 100 triệu/tháng trở lên.\n- nắm vững công cụ phân tích google analytics, meta business suite.\n- tư duy sáng tạo, nhanh nhạy với xu hướng truyền thông mạng xã hội. - mức lương: 20 - 35 triệu vnđ/tháng + thưởng hiệu quả chiến dịch (kpi bonus).\n- được cấp ngân sách thử nghiệm các kênh truyền thông mới.",
     "jd_vector_ref": [
@@ -17279,7 +17992,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 110,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "lên kế hoạch và thực thi các chiến dịch quảng cáo đa kênh (facebook, google, tiktok) nhằm tối ưu hóa chi phí thu hút khách hàng tiềm năng (cpa, cpl). đo lường, phân tích hiệu quả chiến dịch và báo cáo roi cho ban giám đốc. - tối thiểu 2 năm kinh nghiệm trực tiếp quản lý ngân sách quảng cáo từ 100 triệu/tháng trở lên.\n- nắm vững công cụ phân tích google analytics, meta business suite.\n- tư duy sáng tạo, nhanh nhạy với xu hướng truyền thông mạng xã hội. - mức lương: 20 - 35 triệu vnđ/tháng + thưởng hiệu quả chiến dịch (kpi bonus).\n- được cấp ngân sách thử nghiệm các kênh truyền thông mới.",
     "jd_vector_ref": [
@@ -18418,7 +19131,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 112,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý và giám sát đội ngũ 15-20 nhân viên chăm sóc khách hàng đa kênh (hotline, email, livechat). xây dựng quy trình xử lý khiếu nại, nâng cao chỉ số hài lòng khách hàng (csat, nps). - tối thiểu 2.5 năm kinh nghiệm trong ngành cskh, trong đó có ít nhất 1 năm ở vai trò team lead/supervisor.\n- kỹ năng xử lý tình huống khéo léo, kiên nhẫn và chịu được áp lực công việc cao. - lương: 18 - 28 triệu vnđ/tháng + thưởng chất lượng dịch vụ định kỳ.\n- môi trường làm việc thân thiện, trang thiết bị tổng đài hiện đại.",
     "jd_vector_ref": [
@@ -19557,7 +20270,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 114,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý và giám sát đội ngũ 15-20 nhân viên chăm sóc khách hàng đa kênh (hotline, email, livechat). xây dựng quy trình xử lý khiếu nại, nâng cao chỉ số hài lòng khách hàng (csat, nps). - tối thiểu 2.5 năm kinh nghiệm trong ngành cskh, trong đó có ít nhất 1 năm ở vai trò team lead/supervisor.\n- kỹ năng xử lý tình huống khéo léo, kiên nhẫn và chịu được áp lực công việc cao. - lương: 18 - 28 triệu vnđ/tháng + thưởng chất lượng dịch vụ định kỳ.\n- môi trường làm việc thân thiện, trang thiết bị tổng đài hiện đại.",
     "jd_vector_ref": [
@@ -20696,7 +21409,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 116,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý và giám sát đội ngũ 15-20 nhân viên chăm sóc khách hàng đa kênh (hotline, email, livechat). xây dựng quy trình xử lý khiếu nại, nâng cao chỉ số hài lòng khách hàng (csat, nps). - tối thiểu 2.5 năm kinh nghiệm trong ngành cskh, trong đó có ít nhất 1 năm ở vai trò team lead/supervisor.\n- kỹ năng xử lý tình huống khéo léo, kiên nhẫn và chịu được áp lực công việc cao. - lương: 18 - 28 triệu vnđ/tháng + thưởng chất lượng dịch vụ định kỳ.\n- môi trường làm việc thân thiện, trang thiết bị tổng đài hiện đại.",
     "jd_vector_ref": [
@@ -21835,7 +22548,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 118,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý và giám sát đội ngũ 15-20 nhân viên chăm sóc khách hàng đa kênh (hotline, email, livechat). xây dựng quy trình xử lý khiếu nại, nâng cao chỉ số hài lòng khách hàng (csat, nps). - tối thiểu 2.5 năm kinh nghiệm trong ngành cskh, trong đó có ít nhất 1 năm ở vai trò team lead/supervisor.\n- kỹ năng xử lý tình huống khéo léo, kiên nhẫn và chịu được áp lực công việc cao. - lương: 18 - 28 triệu vnđ/tháng + thưởng chất lượng dịch vụ định kỳ.\n- môi trường làm việc thân thiện, trang thiết bị tổng đài hiện đại.",
     "jd_vector_ref": [
@@ -22974,7 +23687,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 120,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý và giám sát đội ngũ 15-20 nhân viên chăm sóc khách hàng đa kênh (hotline, email, livechat). xây dựng quy trình xử lý khiếu nại, nâng cao chỉ số hài lòng khách hàng (csat, nps). - tối thiểu 2.5 năm kinh nghiệm trong ngành cskh, trong đó có ít nhất 1 năm ở vai trò team lead/supervisor.\n- kỹ năng xử lý tình huống khéo léo, kiên nhẫn và chịu được áp lực công việc cao. - lương: 18 - 28 triệu vnđ/tháng + thưởng chất lượng dịch vụ định kỳ.\n- môi trường làm việc thân thiện, trang thiết bị tổng đài hiện đại.",
     "jd_vector_ref": [
@@ -24106,7 +24819,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 122,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm toàn trình quy trình tuyển dụng nhân sự cấp cao và các vị trí trọng yếu cho tập đoàn. mở rộng mạng lưới tìm kiếm ứng viên, xây dựng thương hiệu nhà tuyển dụng. - tối thiểu 3 năm kinh nghiệm trong mảng talent acquisition hoặc headhunting.\n- kỹ năng phỏng vấn theo phương pháp star, đánh giá năng lực ứng viên chính xác.\n- tiếng anh giao tiếp tốt phục vụ phỏng vấn ứng viên quốc tế. - thu nhập 22 - 35 triệu/tháng + thưởng tuyển dụng theo quý.\n- khám sức khỏe định kỳ hàng năm và bảo hiểm sức khỏe vip.",
     "jd_vector_ref": [
@@ -25238,7 +25951,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 124,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm toàn trình quy trình tuyển dụng nhân sự cấp cao và các vị trí trọng yếu cho tập đoàn. mở rộng mạng lưới tìm kiếm ứng viên, xây dựng thương hiệu nhà tuyển dụng. - tối thiểu 3 năm kinh nghiệm trong mảng talent acquisition hoặc headhunting.\n- kỹ năng phỏng vấn theo phương pháp star, đánh giá năng lực ứng viên chính xác.\n- tiếng anh giao tiếp tốt phục vụ phỏng vấn ứng viên quốc tế. - thu nhập 22 - 35 triệu/tháng + thưởng tuyển dụng theo quý.\n- khám sức khỏe định kỳ hàng năm và bảo hiểm sức khỏe vip.",
     "jd_vector_ref": [
@@ -26370,7 +27083,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 126,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm toàn trình quy trình tuyển dụng nhân sự cấp cao và các vị trí trọng yếu cho tập đoàn. mở rộng mạng lưới tìm kiếm ứng viên, xây dựng thương hiệu nhà tuyển dụng. - tối thiểu 3 năm kinh nghiệm trong mảng talent acquisition hoặc headhunting.\n- kỹ năng phỏng vấn theo phương pháp star, đánh giá năng lực ứng viên chính xác.\n- tiếng anh giao tiếp tốt phục vụ phỏng vấn ứng viên quốc tế. - thu nhập 22 - 35 triệu/tháng + thưởng tuyển dụng theo quý.\n- khám sức khỏe định kỳ hàng năm và bảo hiểm sức khỏe vip.",
     "jd_vector_ref": [
@@ -27502,7 +28215,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 128,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm toàn trình quy trình tuyển dụng nhân sự cấp cao và các vị trí trọng yếu cho tập đoàn. mở rộng mạng lưới tìm kiếm ứng viên, xây dựng thương hiệu nhà tuyển dụng. - tối thiểu 3 năm kinh nghiệm trong mảng talent acquisition hoặc headhunting.\n- kỹ năng phỏng vấn theo phương pháp star, đánh giá năng lực ứng viên chính xác.\n- tiếng anh giao tiếp tốt phục vụ phỏng vấn ứng viên quốc tế. - thu nhập 22 - 35 triệu/tháng + thưởng tuyển dụng theo quý.\n- khám sức khỏe định kỳ hàng năm và bảo hiểm sức khỏe vip.",
     "jd_vector_ref": [
@@ -28634,7 +29347,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 130,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm toàn trình quy trình tuyển dụng nhân sự cấp cao và các vị trí trọng yếu cho tập đoàn. mở rộng mạng lưới tìm kiếm ứng viên, xây dựng thương hiệu nhà tuyển dụng. - tối thiểu 3 năm kinh nghiệm trong mảng talent acquisition hoặc headhunting.\n- kỹ năng phỏng vấn theo phương pháp star, đánh giá năng lực ứng viên chính xác.\n- tiếng anh giao tiếp tốt phục vụ phỏng vấn ứng viên quốc tế. - thu nhập 22 - 35 triệu/tháng + thưởng tuyển dụng theo quý.\n- khám sức khỏe định kỳ hàng năm và bảo hiểm sức khỏe vip.",
     "jd_vector_ref": [
@@ -29766,7 +30479,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 132,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -30898,7 +31611,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 134,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -32030,7 +32743,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 136,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -33162,7 +33875,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 138,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -34294,7 +35007,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 140,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -35426,7 +36139,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 142,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -36558,7 +37271,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 144,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -37690,7 +38403,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 146,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -38822,7 +39535,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 148,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -39954,7 +40667,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 150,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -41086,7 +41799,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 152,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -42218,7 +42931,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 154,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -43350,7 +44063,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 156,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -44482,7 +45195,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 158,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -45614,7 +46327,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 160,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -46746,7 +47459,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 162,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -47878,7 +48591,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 164,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -49010,7 +49723,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 166,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -50142,7 +50855,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 168,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -51274,7 +51987,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 170,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -52406,7 +53119,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 172,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -53538,7 +54251,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 174,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -54670,7 +55383,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 176,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -55802,7 +56515,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 178,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -56941,7 +57654,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 180,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "kiểm soát quy trình sản xuất, giám sát chất lượng nguyên vật liệu đầu vào và thành phẩm xuất xưởng. đề xuất cải tiến dây chuyền theo phương pháp kaizen / 5s nhằm giảm thiểu tỷ lệ phế phẩm. - tốt nghiệp đại học chuyên ngành kỹ thuật cơ khí, điện - điện tử, hóa học hoặc quản lý công nghiệp.\n- tối thiểu 2.5 năm kinh nghiệm qa/qc tại các nhà máy sản xuất tiêu chuẩn quốc tế. - lương: 18 - 28 triệu/tháng + xe đưa đón cán bộ từ nội thành đến nhà máy.\n- ăn trưa tại căng-tin và các chế độ bảo hộ lao động đầy đủ.",
     "jd_vector_ref": [
@@ -58080,7 +58793,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 182,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "kiểm soát quy trình sản xuất, giám sát chất lượng nguyên vật liệu đầu vào và thành phẩm xuất xưởng. đề xuất cải tiến dây chuyền theo phương pháp kaizen / 5s nhằm giảm thiểu tỷ lệ phế phẩm. - tốt nghiệp đại học chuyên ngành kỹ thuật cơ khí, điện - điện tử, hóa học hoặc quản lý công nghiệp.\n- tối thiểu 2.5 năm kinh nghiệm qa/qc tại các nhà máy sản xuất tiêu chuẩn quốc tế. - lương: 18 - 28 triệu/tháng + xe đưa đón cán bộ từ nội thành đến nhà máy.\n- ăn trưa tại căng-tin và các chế độ bảo hộ lao động đầy đủ.",
     "jd_vector_ref": [
@@ -59219,7 +59932,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 184,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "kiểm soát quy trình sản xuất, giám sát chất lượng nguyên vật liệu đầu vào và thành phẩm xuất xưởng. đề xuất cải tiến dây chuyền theo phương pháp kaizen / 5s nhằm giảm thiểu tỷ lệ phế phẩm. - tốt nghiệp đại học chuyên ngành kỹ thuật cơ khí, điện - điện tử, hóa học hoặc quản lý công nghiệp.\n- tối thiểu 2.5 năm kinh nghiệm qa/qc tại các nhà máy sản xuất tiêu chuẩn quốc tế. - lương: 18 - 28 triệu/tháng + xe đưa đón cán bộ từ nội thành đến nhà máy.\n- ăn trưa tại căng-tin và các chế độ bảo hộ lao động đầy đủ.",
     "jd_vector_ref": [
@@ -60358,7 +61071,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 186,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "kiểm soát quy trình sản xuất, giám sát chất lượng nguyên vật liệu đầu vào và thành phẩm xuất xưởng. đề xuất cải tiến dây chuyền theo phương pháp kaizen / 5s nhằm giảm thiểu tỷ lệ phế phẩm. - tốt nghiệp đại học chuyên ngành kỹ thuật cơ khí, điện - điện tử, hóa học hoặc quản lý công nghiệp.\n- tối thiểu 2.5 năm kinh nghiệm qa/qc tại các nhà máy sản xuất tiêu chuẩn quốc tế. - lương: 18 - 28 triệu/tháng + xe đưa đón cán bộ từ nội thành đến nhà máy.\n- ăn trưa tại căng-tin và các chế độ bảo hộ lao động đầy đủ.",
     "jd_vector_ref": [
@@ -61497,7 +62210,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 188,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "kiểm soát quy trình sản xuất, giám sát chất lượng nguyên vật liệu đầu vào và thành phẩm xuất xưởng. đề xuất cải tiến dây chuyền theo phương pháp kaizen / 5s nhằm giảm thiểu tỷ lệ phế phẩm. - tốt nghiệp đại học chuyên ngành kỹ thuật cơ khí, điện - điện tử, hóa học hoặc quản lý công nghiệp.\n- tối thiểu 2.5 năm kinh nghiệm qa/qc tại các nhà máy sản xuất tiêu chuẩn quốc tế. - lương: 18 - 28 triệu/tháng + xe đưa đón cán bộ từ nội thành đến nhà máy.\n- ăn trưa tại căng-tin và các chế độ bảo hộ lao động đầy đủ.",
     "jd_vector_ref": [
@@ -62629,7 +63342,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 190,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "nghiên cứu, biên soạn và chuẩn hóa giáo trình, học liệu cho các khóa học trực tiếp và trực tuyến. ứng dụng công nghệ giáo dục (edtech) nhằm nâng cao trải nghiệm học tập của học viên. - tốt nghiệp đại học ngoại ngữ hoặc sư phạm.\n- tối thiểu 2 năm kinh nghiệm thiết kế bài giảng hoặc giảng dạy chuyên nghiệp. - mức lương: 16 - 25 triệu vnđ/tháng + ưu đãi học phí cho con em nhân viên.\n- môi trường giáo dục nhân văn, hiện đại.",
     "jd_vector_ref": [
@@ -63761,7 +64474,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 192,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "nghiên cứu, biên soạn và chuẩn hóa giáo trình, học liệu cho các khóa học trực tiếp và trực tuyến. ứng dụng công nghệ giáo dục (edtech) nhằm nâng cao trải nghiệm học tập của học viên. - tốt nghiệp đại học ngoại ngữ hoặc sư phạm.\n- tối thiểu 2 năm kinh nghiệm thiết kế bài giảng hoặc giảng dạy chuyên nghiệp. - mức lương: 16 - 25 triệu vnđ/tháng + ưu đãi học phí cho con em nhân viên.\n- môi trường giáo dục nhân văn, hiện đại.",
     "jd_vector_ref": [
@@ -64893,7 +65606,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 194,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "nghiên cứu, biên soạn và chuẩn hóa giáo trình, học liệu cho các khóa học trực tiếp và trực tuyến. ứng dụng công nghệ giáo dục (edtech) nhằm nâng cao trải nghiệm học tập của học viên. - tốt nghiệp đại học ngoại ngữ hoặc sư phạm.\n- tối thiểu 2 năm kinh nghiệm thiết kế bài giảng hoặc giảng dạy chuyên nghiệp. - mức lương: 16 - 25 triệu vnđ/tháng + ưu đãi học phí cho con em nhân viên.\n- môi trường giáo dục nhân văn, hiện đại.",
     "jd_vector_ref": [
@@ -66025,7 +66738,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 196,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "nghiên cứu, biên soạn và chuẩn hóa giáo trình, học liệu cho các khóa học trực tiếp và trực tuyến. ứng dụng công nghệ giáo dục (edtech) nhằm nâng cao trải nghiệm học tập của học viên. - tốt nghiệp đại học ngoại ngữ hoặc sư phạm.\n- tối thiểu 2 năm kinh nghiệm thiết kế bài giảng hoặc giảng dạy chuyên nghiệp. - mức lương: 16 - 25 triệu vnđ/tháng + ưu đãi học phí cho con em nhân viên.\n- môi trường giáo dục nhân văn, hiện đại.",
     "jd_vector_ref": [
@@ -67157,7 +67870,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 200,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "nghiên cứu, biên soạn và chuẩn hóa giáo trình, học liệu cho các khóa học trực tiếp và trực tuyến. ứng dụng công nghệ giáo dục (edtech) nhằm nâng cao trải nghiệm học tập của học viên. - tốt nghiệp đại học ngoại ngữ hoặc sư phạm.\n- tối thiểu 2 năm kinh nghiệm thiết kế bài giảng hoặc giảng dạy chuyên nghiệp. - mức lương: 16 - 25 triệu vnđ/tháng + ưu đãi học phí cho con em nhân viên.\n- môi trường giáo dục nhân văn, hiện đại.",
     "jd_vector_ref": [
@@ -68289,7 +69002,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 200,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -69421,7 +70134,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 202,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -70553,7 +71266,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 204,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -71685,7 +72398,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 206,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -72817,7 +73530,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 208,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -73949,7 +74662,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 210,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -75081,7 +75794,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 212,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -76213,7 +76926,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 214,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -77345,7 +78058,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 216,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -78477,7 +79190,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 218,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -79609,7 +80322,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 220,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -80741,7 +81454,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 222,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -81873,7 +82586,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 224,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -83005,7 +83718,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 226,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -84137,7 +84850,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 228,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và tối ưu hóa các quy trình vận hành nội bộ hàng ngày. phối hợp giữa các phòng ban chức năng để giải quyết các vướng mắc, nâng cao năng suất làm việc của toàn công ty. - tối thiểu 2 năm kinh nghiệm ở vị trí tương đương.\n- tư duy logic, kỹ năng giải quyết vấn đề và điều phối công việc tốt. - lương: 16 - 26 triệu/tháng + đầy đủ chế độ bảo hiểm theo quy định pháp luật.\n- tháng lương thứ 13 và thưởng các dịp lễ tết.",
     "jd_vector_ref": [
@@ -85276,7 +85989,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 230,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và điều phối lịch trình vận chuyển hàng hóa xuất nhập khẩu, làm thủ tục hải quan và kiểm soát chi phí vận tải. phối hợp chặt chẽ với kho bãi và hãng tàu. - tối thiểu 2 năm kinh nghiệm trong lĩnh vực logistics / giao nhận vận tải quốc tế.\n- am hiểu quy trình thông quan xuất nhập khẩu và incoterms 2020. - mức lương: 16 - 26 triệu vnđ/tháng + phụ cấp cảng biển, trực ca.\n- cơ hội tham gia các khóa đào tạo fiata chuyên sâu.",
     "jd_vector_ref": [
@@ -86415,7 +87128,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 232,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và điều phối lịch trình vận chuyển hàng hóa xuất nhập khẩu, làm thủ tục hải quan và kiểm soát chi phí vận tải. phối hợp chặt chẽ với kho bãi và hãng tàu. - tối thiểu 2 năm kinh nghiệm trong lĩnh vực logistics / giao nhận vận tải quốc tế.\n- am hiểu quy trình thông quan xuất nhập khẩu và incoterms 2020. - mức lương: 16 - 26 triệu vnđ/tháng + phụ cấp cảng biển, trực ca.\n- cơ hội tham gia các khóa đào tạo fiata chuyên sâu.",
     "jd_vector_ref": [
@@ -87554,7 +88267,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 234,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và điều phối lịch trình vận chuyển hàng hóa xuất nhập khẩu, làm thủ tục hải quan và kiểm soát chi phí vận tải. phối hợp chặt chẽ với kho bãi và hãng tàu. - tối thiểu 2 năm kinh nghiệm trong lĩnh vực logistics / giao nhận vận tải quốc tế.\n- am hiểu quy trình thông quan xuất nhập khẩu và incoterms 2020. - mức lương: 16 - 26 triệu vnđ/tháng + phụ cấp cảng biển, trực ca.\n- cơ hội tham gia các khóa đào tạo fiata chuyên sâu.",
     "jd_vector_ref": [
@@ -88693,7 +89406,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 236,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và điều phối lịch trình vận chuyển hàng hóa xuất nhập khẩu, làm thủ tục hải quan và kiểm soát chi phí vận tải. phối hợp chặt chẽ với kho bãi và hãng tàu. - tối thiểu 2 năm kinh nghiệm trong lĩnh vực logistics / giao nhận vận tải quốc tế.\n- am hiểu quy trình thông quan xuất nhập khẩu và incoterms 2020. - mức lương: 16 - 26 triệu vnđ/tháng + phụ cấp cảng biển, trực ca.\n- cơ hội tham gia các khóa đào tạo fiata chuyên sâu.",
     "jd_vector_ref": [
@@ -89832,7 +90545,7 @@
     "created_at": "2026-10-21 09:38:47.070000",
     "updated_at": "2026-10-21 09:38:47.070000",
     "view_count": 238,
-    "save_count": 14,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "theo dõi và điều phối lịch trình vận chuyển hàng hóa xuất nhập khẩu, làm thủ tục hải quan và kiểm soát chi phí vận tải. phối hợp chặt chẽ với kho bãi và hãng tàu. - tối thiểu 2 năm kinh nghiệm trong lĩnh vực logistics / giao nhận vận tải quốc tế.\n- am hiểu quy trình thông quan xuất nhập khẩu và incoterms 2020. - mức lương: 16 - 26 triệu vnđ/tháng + phụ cấp cảng biển, trực ca.\n- cơ hội tham gia các khóa đào tạo fiata chuyên sâu.",
     "jd_vector_ref": [
@@ -90988,7 +91701,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 120,
-    "save_count": 15,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm thiết kế kiến trúc giải pháp tổng thể cho các dự án quy mô lớn của khách hàng toàn cầu tại fpt software. tư vấn lộ trình chuyển dịch hạ tầng lên cloud (aws/azure) và giám sát việc áp dụng kiến trúc microservices hiệu năng cao. - tối thiểu 6 năm kinh nghiệm trong phát triển phần mềm, trong đó ít nhất 2 năm ở vị trí solution architect.\n- sở hữu chứng chỉ aws solutions architect professional hoặc tương đương.\n- nắm vững các mô hình distributed systems, high availability, resilience pattern. - gói đãi ngộ 50 - 80 triệu vnđ/tháng + performance bonus.\n- cơ hội on-site tại mỹ, nhật bản, châu âu.\n- fpt care cho bản thân và gia đình.",
     "jd_vector_ref": [
@@ -92144,7 +92857,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 123,
-    "save_count": 16,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển giao diện ứng dụng web hiện đại, tối ưu hóa hiệu năng render và trải nghiệm người dùng (core web vitals). phối hợp chặt chẽ với đội ngũ ui/ux designer và backend api team. - tối thiểu 2.5 năm kinh nghiệm thực chiến với reactjs, next.js và typescript.\n- am hiểu ssr/ssg, state management (zustand, redux toolkit).\n- tư duy thẩm mỹ tốt, kỹ năng viết css hiện đại với tailwind. - mức lương: 22 - 35 triệu vnđ/tháng.\n- thưởng dự án định kỳ, hỗ trợ thi chứng chỉ quốc tế.",
     "jd_vector_ref": [
@@ -93293,7 +94006,7 @@
     "created_at": "2026-09-21 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 126,
-    "save_count": 17,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển phần mềm điều khiển cho các hệ thống ecu ô tô thông minh đạt chuẩn autosar. viết driver điều khiển ngoại vi, tích hợp giao thức truyền thông can, lin, ethernet. - tối thiểu 4 năm kinh nghiệm lập trình c/c++ cho các hệ thống nhúng (embedded systems).\n- am hiểu kiến trúc autosar và quy trình phát triển chuẩn iso 26262. - mức lương thỏa thuận 30 - 48 triệu vnđ/tháng.\n- đã chốt danh sách ứng viên đợt 1.",
     "jd_vector_ref": [
@@ -94449,7 +95162,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 129,
-    "save_count": 18,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng hệ thống game server phân tán chịu tải hàng triệu ccu (concurrent users) tại zingplay / game studio vng. tối ưu hóa độ trễ mạng (latency) và bảo mật giao dịch in-game. - tối thiểu 4 năm kinh nghiệm lập trình backend, trong đó có ít nhất 2 năm chuyên sâu với golang.\n- nắm vững kiến trúc đa luồng (goroutines, channels) và cơ chế bộ nhớ đệm phân tán với redis.\n- kinh nghiệm xử lý bài toán high concurrency và distributed transaction. - thu nhập 35 - 55 triệu vnđ/tháng + thưởng doanh thu game hàng năm.\n- không gian làm việc chuẩn quốc tế tại vng campus (hồ bơi, phòng gym, canteen miễn phí).",
     "jd_vector_ref": [
@@ -95598,7 +96311,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 132,
-    "save_count": 19,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hình chiến lược phát triển sản phẩm thanh toán số, thúc đẩy tăng trưởng người dùng hoạt động hàng tháng (mau) và tỷ lệ chuyển đổi giao dịch. dẫn dắt đội ngũ kỹ sư và thiết kế. - tối thiểu 5 năm làm product manager trong mảng fintech, e-commerce hoặc siêu ứng dụng.\n- năng lực phân tích dữ liệu chuyên sâu và đưa ra quyết định dựa trên số liệu. - mức thu nhập 40 - 65 triệu vnđ/tháng + cổ phiếu thưởng esop.",
     "jd_vector_ref": [
@@ -96747,7 +97460,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 135,
-    "save_count": 20,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thiết kế mô hình nhân vật 3d chi tiết cao cho dự án game mmorpg. tạo texture pbr và phối hợp với đội ngũ rigger/animator. - portfolio 3d xuất sắc, tối thiểu 2.5 năm kinh nghiệm sản xuất game 3d.\n- nắm vững anatomy, modeling, sculpting và uv mapping. - lương: 20 - 32 triệu vnđ/tháng. đã đóng đơn tuyển dụng.",
     "jd_vector_ref": [
@@ -97903,7 +98616,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 138,
-    "save_count": 15,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "giám sát, phân tích và phản ứng trước các sự cố an ninh mạng cấp tập đoàn tại trung tâm giám sát soc viettel. điều tra các cuộc tấn công có chủ đích (apt) và phòng ngừa mã độc. - tối thiểu 4.5 năm kinh nghiệm làm việc trong lĩnh vực an ninh mạng / soc.\n- có các chứng chỉ bảo mật quốc tế: cissp, ceh, comptia security+ là điểm cộng lớn. - thu nhập 35 - 60 triệu vnđ/tháng + phụ cấp an ninh đặc thù.\n- cơ hội tham gia bảo vệ các hạ tầng viễn thông trọng yếu quốc gia.",
     "jd_vector_ref": [
@@ -99066,7 +99779,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 143,
-    "save_count": 16,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng và tối ưu hóa hệ thống data pipeline xử lý hàng chục terabyte dữ liệu nhật ký viễn thông mỗi ngày. triển khai các cụm spark phục vụ phân tích thời gian thực. - tối thiểu 3.5 năm kinh nghiệm data engineering xử lý big data.\n- thành thạo apache spark, kafka, hdfs và ngôn ngữ python / scala. - lương 30 - 50 triệu/tháng + thưởng dự án công nghệ lớn.",
     "jd_vector_ref": [
@@ -100215,7 +100928,7 @@
     "created_at": "2026-09-11 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 144,
-    "save_count": 17,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "vận hành và ứng cứu sự cố mạng truyền dẫn ip cốt lõi. cấu hình định tuyến bgp, ospf, mpls trên các router cấp nhà mạng. - tối thiểu 3 năm kinh nghiệm vận hành mạng enterprise hoặc telco. chứng chỉ ccnp. - thu nhập 20 - 32 triệu/tháng. đợt tuyển dụng đã kết thúc.",
     "jd_vector_ref": [
@@ -101371,7 +102084,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 147,
-    "save_count": 18,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tham gia phát triển hệ thống phần mềm doanh nghiệp cho các khách hàng tại anh và châu âu. áp dụng clean architecture, cqrs pattern và triển khai tự động lên microsoft azure. - tối thiểu 4 năm kinh nghiệm lập trình c# / .net core.\n- am hiểu sâu sắc về microservices và các dịch vụ azure (app services, functions, cosmos db).\n- tiếng anh lưu loát để trao đổi trực tiếp với khách hàng quốc tế. - lương 32 - 52 triệu vnđ/tháng + thưởng tháng 13 & kpis.\n- 18 ngày phép năm + làm việc linh hoạt hybrid (2 ngày wfh/tuần).",
     "jd_vector_ref": [
@@ -102527,7 +103240,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 150,
-    "save_count": 19,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng framework kiểm thử tự động toàn diện từ web ui đến backend api. tích hợp kiểm thử tự động vào quy trình ci/cd github actions. - tối thiểu 3.5 năm kinh nghiệm trong kiểm thử tự động hóa (automation testing).\n- thành thạo playwright hoặc cypress với ngôn ngữ typescript. - lương 25 - 42 triệu vnđ/tháng + cơ hội công tác châu âu.",
     "jd_vector_ref": [
@@ -103676,7 +104389,7 @@
     "created_at": "2026-09-29 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 153,
-    "save_count": 20,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng các module backend dịch vụ tài chính cho đối tác châu âu trên nền tảng spring boot. - tối thiểu 2.5 năm kinh nghiệm java và spring boot. - thu nhập 20 - 32 triệu/tháng. đã tuyển đủ chỉ tiêu.",
     "jd_vector_ref": [
@@ -104825,7 +105538,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 156,
-    "save_count": 15,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "bảo đảm tuân thủ nghiêm ngặt tiêu chuẩn bảo mật thanh toán quốc tế pci-dss cho cổng thanh toán vnpay và hệ thống qr code liên ngân hàng. kiểm tra lỗ hổng bảo mật định kỳ. - tối thiểu 4.5 năm kinh nghiệm trong lĩnh vực bảo mật thông tin, đặc biệt trong ngành ngân hàng / fintech.\n- am hiểu sâu về mã hóa (cryptography), tokenization, và bảo mật giao dịch trực tuyến. - thu nhập: 36 - 58 triệu vnđ/tháng + thưởng tết cực lớn theo kết quả kinh doanh.\n- chế độ bảo hiểm sức khỏe quốc tế đặc quyền.",
     "jd_vector_ref": [
@@ -105981,7 +106694,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 159,
-    "save_count": 16,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển và bảo trì lõi xử lý thanh toán hàng triệu giao dịch mỗi phút. đảm bảo tính toàn vẹn dữ liệu tài chính (zero data loss) và độ ổn định 99.999% sla. - tối thiểu 4 năm kinh nghiệm lập trình java cho hệ thống chịu tải cao.\n- hiểu biết sâu sắc về transaction management, locking mechanism và distributed cache. - lương 32 - 50 triệu vnđ/tháng + phụ cấp ăn trưa, công tác phí.",
     "jd_vector_ref": [
@@ -107130,7 +107843,7 @@
     "created_at": "2026-09-19 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 162,
-    "save_count": 17,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng luồng dữ liệu thời gian thực phát hiện gian lận thanh toán (fraud detection pipeline). - tối thiểu 3.5 năm làm data engineer xử lý streaming data. - thu nhập 30 - 48 triệu/tháng. đã đóng nhận hồ sơ.",
     "jd_vector_ref": [
@@ -108286,7 +108999,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 165,
-    "save_count": 18,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm thiết kế kiến trúc giải pháp tổng thể cho các dự án quy mô lớn của khách hàng toàn cầu tại fpt software. tư vấn lộ trình chuyển dịch hạ tầng lên cloud (aws/azure) và giám sát việc áp dụng kiến trúc microservices hiệu năng cao. - tối thiểu 6 năm kinh nghiệm trong phát triển phần mềm, trong đó ít nhất 2 năm ở vị trí solution architect.\n- sở hữu chứng chỉ aws solutions architect professional hoặc tương đương.\n- nắm vững các mô hình distributed systems, high availability, resilience pattern. - gói đãi ngộ 50 - 80 triệu vnđ/tháng + performance bonus.\n- cơ hội on-site tại mỹ, nhật bản, châu âu.\n- fpt care cho bản thân và gia đình.",
     "jd_vector_ref": [
@@ -109442,7 +110155,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 168,
-    "save_count": 19,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển giao diện ứng dụng web hiện đại, tối ưu hóa hiệu năng render và trải nghiệm người dùng (core web vitals). phối hợp chặt chẽ với đội ngũ ui/ux designer và backend api team. - tối thiểu 2.5 năm kinh nghiệm thực chiến với reactjs, next.js và typescript.\n- am hiểu ssr/ssg, state management (zustand, redux toolkit).\n- tư duy thẩm mỹ tốt, kỹ năng viết css hiện đại với tailwind. - mức lương: 22 - 35 triệu vnđ/tháng.\n- thưởng dự án định kỳ, hỗ trợ thi chứng chỉ quốc tế.",
     "jd_vector_ref": [
@@ -110591,7 +111304,7 @@
     "created_at": "2026-09-21 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 171,
-    "save_count": 20,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển phần mềm điều khiển cho các hệ thống ecu ô tô thông minh đạt chuẩn autosar. viết driver điều khiển ngoại vi, tích hợp giao thức truyền thông can, lin, ethernet. - tối thiểu 4 năm kinh nghiệm lập trình c/c++ cho các hệ thống nhúng (embedded systems).\n- am hiểu kiến trúc autosar và quy trình phát triển chuẩn iso 26262. - mức lương thỏa thuận 30 - 48 triệu vnđ/tháng.\n- đã chốt danh sách ứng viên đợt 1.",
     "jd_vector_ref": [
@@ -111747,7 +112460,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 174,
-    "save_count": 15,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm thiết kế kiến trúc giải pháp tổng thể cho các dự án quy mô lớn của khách hàng toàn cầu tại fpt software. tư vấn lộ trình chuyển dịch hạ tầng lên cloud (aws/azure) và giám sát việc áp dụng kiến trúc microservices hiệu năng cao. - tối thiểu 6 năm kinh nghiệm trong phát triển phần mềm, trong đó ít nhất 2 năm ở vị trí solution architect.\n- sở hữu chứng chỉ aws solutions architect professional hoặc tương đương.\n- nắm vững các mô hình distributed systems, high availability, resilience pattern. - gói đãi ngộ 50 - 80 triệu vnđ/tháng + performance bonus.\n- cơ hội on-site tại mỹ, nhật bản, châu âu.\n- fpt care cho bản thân và gia đình.",
     "jd_vector_ref": [
@@ -112903,7 +113616,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 177,
-    "save_count": 16,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển giao diện ứng dụng web hiện đại, tối ưu hóa hiệu năng render và trải nghiệm người dùng (core web vitals). phối hợp chặt chẽ với đội ngũ ui/ux designer và backend api team. - tối thiểu 2.5 năm kinh nghiệm thực chiến với reactjs, next.js và typescript.\n- am hiểu ssr/ssg, state management (zustand, redux toolkit).\n- tư duy thẩm mỹ tốt, kỹ năng viết css hiện đại với tailwind. - mức lương: 22 - 35 triệu vnđ/tháng.\n- thưởng dự án định kỳ, hỗ trợ thi chứng chỉ quốc tế.",
     "jd_vector_ref": [
@@ -114052,7 +114765,7 @@
     "created_at": "2026-09-21 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 180,
-    "save_count": 17,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển phần mềm điều khiển cho các hệ thống ecu ô tô thông minh đạt chuẩn autosar. viết driver điều khiển ngoại vi, tích hợp giao thức truyền thông can, lin, ethernet. - tối thiểu 4 năm kinh nghiệm lập trình c/c++ cho các hệ thống nhúng (embedded systems).\n- am hiểu kiến trúc autosar và quy trình phát triển chuẩn iso 26262. - mức lương thỏa thuận 30 - 48 triệu vnđ/tháng.\n- đã chốt danh sách ứng viên đợt 1.",
     "jd_vector_ref": [
@@ -115208,7 +115921,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 183,
-    "save_count": 18,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chịu trách nhiệm thiết kế kiến trúc giải pháp tổng thể cho các dự án quy mô lớn của khách hàng toàn cầu tại fpt software. tư vấn lộ trình chuyển dịch hạ tầng lên cloud (aws/azure) và giám sát việc áp dụng kiến trúc microservices hiệu năng cao. - tối thiểu 6 năm kinh nghiệm trong phát triển phần mềm, trong đó ít nhất 2 năm ở vị trí solution architect.\n- sở hữu chứng chỉ aws solutions architect professional hoặc tương đương.\n- nắm vững các mô hình distributed systems, high availability, resilience pattern. - gói đãi ngộ 50 - 80 triệu vnđ/tháng + performance bonus.\n- cơ hội on-site tại mỹ, nhật bản, châu âu.\n- fpt care cho bản thân và gia đình.",
     "jd_vector_ref": [
@@ -116364,7 +117077,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 186,
-    "save_count": 19,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển giao diện ứng dụng web hiện đại, tối ưu hóa hiệu năng render và trải nghiệm người dùng (core web vitals). phối hợp chặt chẽ với đội ngũ ui/ux designer và backend api team. - tối thiểu 2.5 năm kinh nghiệm thực chiến với reactjs, next.js và typescript.\n- am hiểu ssr/ssg, state management (zustand, redux toolkit).\n- tư duy thẩm mỹ tốt, kỹ năng viết css hiện đại với tailwind. - mức lương: 22 - 35 triệu vnđ/tháng.\n- thưởng dự án định kỳ, hỗ trợ thi chứng chỉ quốc tế.",
     "jd_vector_ref": [
@@ -117513,7 +118226,7 @@
     "created_at": "2026-09-21 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 189,
-    "save_count": 20,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "phát triển phần mềm điều khiển cho các hệ thống ecu ô tô thông minh đạt chuẩn autosar. viết driver điều khiển ngoại vi, tích hợp giao thức truyền thông can, lin, ethernet. - tối thiểu 4 năm kinh nghiệm lập trình c/c++ cho các hệ thống nhúng (embedded systems).\n- am hiểu kiến trúc autosar và quy trình phát triển chuẩn iso 26262. - mức lương thỏa thuận 30 - 48 triệu vnđ/tháng.\n- đã chốt danh sách ứng viên đợt 1.",
     "jd_vector_ref": [
@@ -118669,7 +119382,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 192,
-    "save_count": 15,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "giám sát, phân tích và phản ứng trước các sự cố an ninh mạng cấp tập đoàn tại trung tâm giám sát soc viettel. điều tra các cuộc tấn công có chủ đích (apt) và phòng ngừa mã độc. - tối thiểu 4.5 năm kinh nghiệm làm việc trong lĩnh vực an ninh mạng / soc.\n- có các chứng chỉ bảo mật quốc tế: cissp, ceh, comptia security+ là điểm cộng lớn. - thu nhập 35 - 60 triệu vnđ/tháng + phụ cấp an ninh đặc thù.\n- cơ hội tham gia bảo vệ các hạ tầng viễn thông trọng yếu quốc gia.",
     "jd_vector_ref": [
@@ -119832,7 +120545,7 @@
     "created_at": "2026-10-16 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 195,
-    "save_count": 16,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng và tối ưu hóa hệ thống data pipeline xử lý hàng chục terabyte dữ liệu nhật ký viễn thông mỗi ngày. triển khai các cụm spark phục vụ phân tích thời gian thực. - tối thiểu 3.5 năm kinh nghiệm data engineering xử lý big data.\n- thành thạo apache spark, kafka, hdfs và ngôn ngữ python / scala. - lương 30 - 50 triệu/tháng + thưởng dự án công nghệ lớn.",
     "jd_vector_ref": [
@@ -120981,7 +121694,7 @@
     "created_at": "2026-09-11 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 198,
-    "save_count": 17,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "vận hành và ứng cứu sự cố mạng truyền dẫn ip cốt lõi. cấu hình định tuyến bgp, ospf, mpls trên các router cấp nhà mạng. - tối thiểu 3 năm kinh nghiệm vận hành mạng enterprise hoặc telco. chứng chỉ ccnp. - thu nhập 20 - 32 triệu/tháng. đợt tuyển dụng đã kết thúc.",
     "jd_vector_ref": [
@@ -122120,7 +122833,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 134,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -123252,7 +123965,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 136,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -124391,7 +125104,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 138,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -125530,7 +126243,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 140,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -126669,7 +127382,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 144,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -127801,7 +128514,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 144,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -128940,7 +129653,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 146,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -130072,7 +130785,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 148,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -131211,7 +131924,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 150,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hướng chiến lược nội dung truyền thông đa kênh cho thương hiệu. dẫn dắt đội ngũ copywriter, video editor sản xuất nội dung viral chất lượng cao. - tối thiểu 3 năm kinh nghiệm trong mảng content / creative agency.\n- khả năng kể chuyện (storytelling) hấp dẫn và tư duy hình ảnh tốt. - lương 22 - 35 triệu vnđ/tháng + thưởng hiệu quả truyền thông.",
     "jd_vector_ref": [
@@ -132350,7 +133063,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 152,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hướng chiến lược nội dung truyền thông đa kênh cho thương hiệu. dẫn dắt đội ngũ copywriter, video editor sản xuất nội dung viral chất lượng cao. - tối thiểu 3 năm kinh nghiệm trong mảng content / creative agency.\n- khả năng kể chuyện (storytelling) hấp dẫn và tư duy hình ảnh tốt. - lương 22 - 35 triệu vnđ/tháng + thưởng hiệu quả truyền thông.",
     "jd_vector_ref": [
@@ -133489,7 +134202,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 154,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hướng chiến lược nội dung truyền thông đa kênh cho thương hiệu. dẫn dắt đội ngũ copywriter, video editor sản xuất nội dung viral chất lượng cao. - tối thiểu 3 năm kinh nghiệm trong mảng content / creative agency.\n- khả năng kể chuyện (storytelling) hấp dẫn và tư duy hình ảnh tốt. - lương 22 - 35 triệu vnđ/tháng + thưởng hiệu quả truyền thông.",
     "jd_vector_ref": [
@@ -134621,7 +135334,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 156,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "duy trì mạng lưới quan hệ với các cơ quan báo chí, truyền hình. soạn thảo thông cáo báo chí và tổ chức các sự kiện họp báo của tập đoàn. - tối thiểu 2 năm kinh nghiệm làm pr báo chí. - lương 16 - 26 triệu vnđ. đã hoàn tất tuyển dụng.",
     "jd_vector_ref": [
@@ -135760,7 +136473,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 158,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hướng chiến lược nội dung truyền thông đa kênh cho thương hiệu. dẫn dắt đội ngũ copywriter, video editor sản xuất nội dung viral chất lượng cao. - tối thiểu 3 năm kinh nghiệm trong mảng content / creative agency.\n- khả năng kể chuyện (storytelling) hấp dẫn và tư duy hình ảnh tốt. - lương 22 - 35 triệu vnđ/tháng + thưởng hiệu quả truyền thông.",
     "jd_vector_ref": [
@@ -136892,7 +137605,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 160,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "duy trì mạng lưới quan hệ với các cơ quan báo chí, truyền hình. soạn thảo thông cáo báo chí và tổ chức các sự kiện họp báo của tập đoàn. - tối thiểu 2 năm kinh nghiệm làm pr báo chí. - lương 16 - 26 triệu vnđ. đã hoàn tất tuyển dụng.",
     "jd_vector_ref": [
@@ -138031,7 +138744,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 162,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "định hướng chiến lược nội dung truyền thông đa kênh cho thương hiệu. dẫn dắt đội ngũ copywriter, video editor sản xuất nội dung viral chất lượng cao. - tối thiểu 3 năm kinh nghiệm trong mảng content / creative agency.\n- khả năng kể chuyện (storytelling) hấp dẫn và tư duy hình ảnh tốt. - lương 22 - 35 triệu vnđ/tháng + thưởng hiệu quả truyền thông.",
     "jd_vector_ref": [
@@ -139170,7 +139883,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 164,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -140309,7 +141022,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 166,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -141441,7 +142154,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 168,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -142580,7 +143293,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 170,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -143712,7 +144425,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 172,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -144851,7 +145564,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 174,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -145990,7 +146703,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 176,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -147129,7 +147842,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 178,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -148261,7 +148974,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 180,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -149400,7 +150113,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 182,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -150532,7 +151245,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 184,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -151671,7 +152384,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 186,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -152810,7 +153523,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 188,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -153949,7 +154662,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 190,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -155081,7 +155794,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 192,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -156220,7 +156933,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 194,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -157352,7 +158065,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 196,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -158491,7 +159204,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 198,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -159630,7 +160343,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 200,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -160769,7 +161482,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 202,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -161901,7 +162614,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 204,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -163040,7 +163753,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 206,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -164172,7 +164885,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 208,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -165311,7 +166024,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 210,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thực hiện thẩm định tình hình tài chính, phương án kinh doanh và tài sản bảo đảm của khách hàng doanh nghiệp. lập báo cáo đề xuất hạn mức tín dụng và kiểm soát rủi ro nợ xấu. - tốt nghiệp đại học chuyên ngành tài chính, ngân hàng, kinh tế.\n- tối thiểu 2.5 năm kinh nghiệm thẩm định tín dụng tại ngân hàng thương mại. - lương 20 - 35 triệu/tháng + thưởng kinh doanh quý và năm hấp dẫn.",
     "jd_vector_ref": [
@@ -166450,7 +167163,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 212,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thực hiện thẩm định tình hình tài chính, phương án kinh doanh và tài sản bảo đảm của khách hàng doanh nghiệp. lập báo cáo đề xuất hạn mức tín dụng và kiểm soát rủi ro nợ xấu. - tốt nghiệp đại học chuyên ngành tài chính, ngân hàng, kinh tế.\n- tối thiểu 2.5 năm kinh nghiệm thẩm định tín dụng tại ngân hàng thương mại. - lương 20 - 35 triệu/tháng + thưởng kinh doanh quý và năm hấp dẫn.",
     "jd_vector_ref": [
@@ -167589,7 +168302,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 214,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thực hiện thẩm định tình hình tài chính, phương án kinh doanh và tài sản bảo đảm của khách hàng doanh nghiệp. lập báo cáo đề xuất hạn mức tín dụng và kiểm soát rủi ro nợ xấu. - tốt nghiệp đại học chuyên ngành tài chính, ngân hàng, kinh tế.\n- tối thiểu 2.5 năm kinh nghiệm thẩm định tín dụng tại ngân hàng thương mại. - lương 20 - 35 triệu/tháng + thưởng kinh doanh quý và năm hấp dẫn.",
     "jd_vector_ref": [
@@ -168721,7 +169434,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 216,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tiếp đón khách hàng, thực hiện các giao dịch tiền mặt, chuyển khoản, mở tài khoản và tư vấn các gói sản phẩm tiền gửi tiết kiệm. - ngoại hình sáng, giao tiếp tự tin, cẩn thận và trung thực. - thu nhập 12 - 18 triệu/tháng + đồng phục + đào tạo bài bản.",
     "jd_vector_ref": [
@@ -169860,7 +170573,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 218,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thực hiện thẩm định tình hình tài chính, phương án kinh doanh và tài sản bảo đảm của khách hàng doanh nghiệp. lập báo cáo đề xuất hạn mức tín dụng và kiểm soát rủi ro nợ xấu. - tốt nghiệp đại học chuyên ngành tài chính, ngân hàng, kinh tế.\n- tối thiểu 2.5 năm kinh nghiệm thẩm định tín dụng tại ngân hàng thương mại. - lương 20 - 35 triệu/tháng + thưởng kinh doanh quý và năm hấp dẫn.",
     "jd_vector_ref": [
@@ -170992,7 +171705,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 220,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "tiếp đón khách hàng, thực hiện các giao dịch tiền mặt, chuyển khoản, mở tài khoản và tư vấn các gói sản phẩm tiền gửi tiết kiệm. - ngoại hình sáng, giao tiếp tự tin, cẩn thận và trung thực. - thu nhập 12 - 18 triệu/tháng + đồng phục + đào tạo bài bản.",
     "jd_vector_ref": [
@@ -172131,7 +172844,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 222,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "thực hiện thẩm định tình hình tài chính, phương án kinh doanh và tài sản bảo đảm của khách hàng doanh nghiệp. lập báo cáo đề xuất hạn mức tín dụng và kiểm soát rủi ro nợ xấu. - tốt nghiệp đại học chuyên ngành tài chính, ngân hàng, kinh tế.\n- tối thiểu 2.5 năm kinh nghiệm thẩm định tín dụng tại ngân hàng thương mại. - lương 20 - 35 triệu/tháng + thưởng kinh doanh quý và năm hấp dẫn.",
     "jd_vector_ref": [
@@ -173270,7 +173983,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 224,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -174409,7 +175122,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 226,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -175541,7 +176254,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 228,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -176680,7 +177393,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 230,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -177812,7 +178525,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 232,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -178951,7 +179664,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 234,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -180090,7 +180803,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 236,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -181229,7 +181942,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 238,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -182361,7 +183074,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 240,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -183500,7 +184213,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 242,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -184632,7 +185345,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 244,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -185771,7 +186484,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 246,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -186910,7 +187623,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 248,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -188049,7 +188762,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 250,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -189181,7 +189894,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 252,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -190320,7 +191033,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 254,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -191452,7 +192165,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 256,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -192591,7 +193304,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 258,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -193730,7 +194443,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 260,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -194869,7 +195582,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 262,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -196001,7 +196714,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 264,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -197140,7 +197853,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 266,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -198272,7 +198985,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 268,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -199411,7 +200124,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 270,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -200550,7 +201263,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 272,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -201689,7 +202402,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 274,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -202821,7 +203534,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 276,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -203960,7 +204673,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 278,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -205092,7 +205805,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 280,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -206231,7 +206944,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 282,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -207370,7 +208083,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 284,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -208509,7 +209222,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 286,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -209641,7 +210354,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 288,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -210780,7 +211493,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 290,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -211912,7 +212625,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 292,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -213051,7 +213764,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 294,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -214190,7 +214903,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 296,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -215329,7 +216042,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 298,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -216461,7 +217174,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 300,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -217600,7 +218313,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 302,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -218732,7 +219445,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 304,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -219871,7 +220584,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 306,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -221010,7 +221723,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 308,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -222142,7 +222855,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 310,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -223281,7 +223994,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 312,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -224413,7 +225126,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 314,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -225552,7 +226265,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 316,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -226691,7 +227404,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 318,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -227830,7 +228543,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 320,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -228962,7 +229675,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 322,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -230101,7 +230814,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 324,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -231240,7 +231953,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 326,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -232379,7 +233092,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 328,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -233511,7 +234224,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 330,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "chăm sóc và phát triển doanh số tại các chuỗi siêu thị lớn (winmart, co.opmart, bigc). đàm phán hợp đồng thương mại năm và chương trình khuyến mãi. - tối thiểu 2 năm kinh nghiệm quản lý kênh mt ngành hàng tiêu dùng. - lương 15 - 25 triệu + phụ cấp. đã kết thúc đợt tuyển.",
     "jd_vector_ref": [
@@ -234650,7 +235363,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 332,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "xây dựng kế hoạch và tổ chức triển khai hoạt động kinh doanh khu vực. quản lý đội ngũ giám sát bán hàng và hệ thống nhà phân phối, đạt chỉ tiêu doanh số năm. - tối thiểu 4 năm kinh nghiệm ngành tiêu dùng nhanh (fmcg), ít nhất 2 năm ở vị trí tương đương.\n- khả năng quản lý đội ngũ và đàm phán xuất sắc. - lương cứng 25 - 45 triệu + hoa hồng doanh số quý/năm (lên đến 60-80 triệu/tháng).",
     "jd_vector_ref": [
@@ -235789,7 +236502,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 334,
-    "save_count": 13,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý toàn bộ vận hành kho trung tâm diện tích 10.000m2. kiểm soát tỷ lệ sai sót tồn kho, tối ưu hóa quy trình nhập xuất và an toàn lao động. - tối thiểu 4.5 năm kinh nghiệm quản lý kho bãi quy mô lớn. am hiểu phần mềm wms. - lương 25 - 42 triệu/tháng + phụ cấp ăn trưa, điện thoại.",
     "jd_vector_ref": [
@@ -236928,7 +237641,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 336,
-    "save_count": 10,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý toàn bộ vận hành kho trung tâm diện tích 10.000m2. kiểm soát tỷ lệ sai sót tồn kho, tối ưu hóa quy trình nhập xuất và an toàn lao động. - tối thiểu 4.5 năm kinh nghiệm quản lý kho bãi quy mô lớn. am hiểu phần mềm wms. - lương 25 - 42 triệu/tháng + phụ cấp ăn trưa, điện thoại.",
     "jd_vector_ref": [
@@ -238067,7 +238780,7 @@
     "created_at": "2026-10-18 11:32:34.307000",
     "updated_at": "2026-12-05 15:02:44.319000",
     "view_count": 338,
-    "save_count": 11,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý toàn bộ vận hành kho trung tâm diện tích 10.000m2. kiểm soát tỷ lệ sai sót tồn kho, tối ưu hóa quy trình nhập xuất và an toàn lao động. - tối thiểu 4.5 năm kinh nghiệm quản lý kho bãi quy mô lớn. am hiểu phần mềm wms. - lương 25 - 42 triệu/tháng + phụ cấp ăn trưa, điện thoại.",
     "jd_vector_ref": [
@@ -239206,7 +239919,7 @@
     "created_at": "2026-09-26 11:32:34.307000",
     "updated_at": "2026-10-21 11:32:34.307000",
     "view_count": 340,
-    "save_count": 12,
+    "save_count": 0,
     "num_applications": 0,
     "jd_search_text": "quản lý toàn bộ vận hành kho trung tâm diện tích 10.000m2. kiểm soát tỷ lệ sai sót tồn kho, tối ưu hóa quy trình nhập xuất và an toàn lao động. - tối thiểu 4.5 năm kinh nghiệm quản lý kho bãi quy mô lớn. am hiểu phần mềm wms. - lương 25 - 42 triệu/tháng + phụ cấp ăn trưa, điện thoại.",
     "jd_vector_ref": [

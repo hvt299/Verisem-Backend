@@ -27,13 +27,37 @@ from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
 
 router = APIRouter(prefix="/api/v1/system", tags=["System & Master Data"])
 
+from app.core.security import get_current_user_optional, CurrentUser
+from fastapi import Depends
+
+
 @router.post("/reports")
 @limiter.limit("5/hour")
-async def submit_report(request: Request, response: Response, payload: ReportCreate):
+async def submit_report(request: Request, response: Response, payload: ReportCreate,
+                        current_user: Optional[CurrentUser] = Depends(get_current_user_optional)):
+    """Report a job or a company (P3, decided 06/12: the backend existed without any screen).
+    The status always starts at "pending" and the reporter comes from the session, not the body;
+    the target must exist; the same reporter cannot report the same target twice while pending."""
+    from app.schemas.common_schema import ReportStatus, ReportTargetType
     record = payload.model_dump()
-    record["created_at"] = datetime.now(timezone.utc)
-    record["updated_at"] = datetime.now(timezone.utc)
-    
+    target_type, target_id = record["target_type"], record.get("target_id")
+    if target_type in (ReportTargetType.JOB.value, ReportTargetType.COMPANY.value):
+        repo = JobRepository if target_type == ReportTargetType.JOB.value else CompanyRepository
+        target = await repo.get_by_id(target_id) if ObjectId.is_valid(target_id or "") else None
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nội dung cần báo cáo")
+    elif target_type == ReportTargetType.REVIEW.value:
+        from app.repositories.user_interactions_repository import CompanyReviewRepository
+        if not (ObjectId.is_valid(target_id or "") and await CompanyReviewRepository.get_by_id(target_id)):
+            raise HTTPException(status_code=404, detail="Không tìm thấy nội dung cần báo cáo")
+    reporter = {"reporter_user_id": current_user.id} if current_user else {"reporter_email": record["reporter_email"]}
+    if await ReportRepository.find_one({"target_type": target_type, "target_id": target_id,
+                                        "status": ReportStatus.PENDING.value, **reporter}):
+        raise HTTPException(status_code=409, detail="Bạn đã báo cáo nội dung này, chúng tôi đang xem xét")
+    now = datetime.now(timezone.utc)
+    record.update({"reporter_user_id": current_user.id if current_user else None,
+                   "status": ReportStatus.PENDING.value, "created_at": now, "updated_at": now})
+
     _id = await ReportRepository.create(record)
     return {"status": "success", "message": "Cảm ơn bạn đã báo cáo. Chúng tôi sẽ xem xét và xử lý sớm nhất có thể."}
 

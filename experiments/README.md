@@ -97,8 +97,16 @@ Snapshot `backup_pre_reset_20261205_220250` (05/12/2026) is the same data after
 `scripts/migrate_job_deadlines.py` turned the 211 string `jobs.deadline` values into dates and the
 hourly expiry job moved the 72 open demo jobs past their deadline to `expired` (P3-1d); `orders` and
 `audit_logs` have one more record each from manual testing. Benchmark jobs, CVs and applications
-are unchanged, so every result below is unchanged on it. It is the only snapshot kept in
-`backups/`; the older ones listed here are in the git history.
+are unchanged, so every result below is unchanged on it.
+
+Snapshot `backup_pre_reset_20261206_232821` (06/12/2026) adds the `company_reviews` collection
+(15 sample reviews by demo candidates who reached the interview, `scripts/seed_company_reviews.py`)
+and recomputes `companies.avg_rating` / `review_count` from it (other companies 0); the made-up
+seed counters were replaced by real counts (`scripts/recount_public_counters.py`: `num_applications`,
+`save_count`, `follower_count`); company and job view counters, one job's talent-discovery cache
+and one credit record changed through manual testing of P3 group 3. Benchmark jobs, CVs and applications are unchanged, so every result below
+is unchanged on it. It is the only snapshot kept in `backups/`; the older ones listed here are in
+the git history.
 
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,

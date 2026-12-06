@@ -1,0 +1,167 @@
+[
+  {
+    "_id": "6b1587ab19f65a30a1b8bc65",
+    "company_id": "6ad7c1d7d2623ce816f489d0",
+    "applicant_user_id": "6ad888569c14d537c74aa9bb",
+    "rating": 5,
+    "comment": "Quy trình 3 vòng rõ ràng: sàng lọc, bài test SQL/Power BI, phỏng vấn với trưởng nhóm. Mỗi vòng đều có email hẹn lịch và kết quả trong khoảng 2-3 ngày. Thư mời nhận việc ghi đủ lương, thưởng và phúc lợi.",
+    "reply": null,
+    "created_at": "2026-12-03 09:15:00",
+    "updated_at": "2026-12-03 09:15:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc66",
+    "company_id": "6ad7c1d7d2623ce816f489d0",
+    "applicant_user_id": "6ad888569c14d537c74aa9bc",
+    "rating": 4,
+    "comment": "Bài test thực tế, sát với công việc. Người phỏng vấn hỏi kỹ về dự án cũ và cách xây dashboard. Chỉ tiếc là phải chờ gần một tuần mới nhận được đề nghị.",
+    "reply": null,
+    "created_at": "2026-12-01 14:40:00",
+    "updated_at": "2026-12-01 14:40:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc67",
+    "company_id": "6ad7c1d7d2623ce816f489d0",
+    "applicant_user_id": "6ad888569c14d537c74aa9bd",
+    "rating": 4,
+    "comment": "HR liên hệ nhanh, lịch phỏng vấn được xác nhận qua email kèm link họp. Buổi phỏng vấn chuyên môn khá căng nhưng công bằng. Đang chờ kết quả vòng tiếp theo.",
+    "reply": null,
+    "created_at": "2026-11-28 03:20:00",
+    "updated_at": "2026-11-28 03:20:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc68",
+    "company_id": "6ad7c1d7d2623ce816f48949",
+    "applicant_user_id": "6ad888569c14d537c74aa9b1",
+    "rating": 5,
+    "comment": "Phỏng vấn tập trung vào Flutter, state management và clean architecture, có phần live coding ngắn. Người phỏng vấn thân thiện, giải thích rõ về sản phẩm và đội ngũ. Nhận kết quả đúng hẹn.",
+    "reply": null,
+    "created_at": "2026-12-04 08:00:00",
+    "updated_at": "2026-12-04 08:00:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc69",
+    "company_id": "6ad7c1d7d2623ce816f48949",
+    "applicant_user_id": "6ad888569c14d537c74aa9b2",
+    "rating": 4,
+    "comment": "Quy trình chuyên nghiệp, có buổi trao đổi riêng về lộ trình phát triển. Lịch phỏng vấn bị dời một lần nhưng HR báo trước và xin lỗi.",
+    "reply": null,
+    "created_at": "2026-12-02 10:30:00",
+    "updated_at": "2026-12-02 10:30:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc6a",
+    "company_id": "6ad7c1d7d2623ce816f48949",
+    "applicant_user_id": "6ad888569c14d537c74aa9b3",
+    "rating": 3,
+    "comment": "Câu hỏi kỹ thuật hay, nhưng khá lâu mới có phản hồi sau vòng đầu, phải chủ động hỏi lại HR.",
+    "reply": null,
+    "created_at": "2026-11-29 07:45:00",
+    "updated_at": "2026-11-29 07:45:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc6b",
+    "company_id": "6ad7c1d7d2623ce816f4893f",
+    "applicant_user_id": "6ad888569c14d537c74aa9a7",
+    "rating": 4,
+    "comment": "Các vòng phỏng vấn đi sâu vào AWS, Kubernetes và CI/CD, hội đồng có cả kỹ sư và quản lý. Thủ tục giấy tờ sau khi nhận việc hơi nhiều nhưng được hướng dẫn đầy đủ.",
+    "reply": null,
+    "created_at": "2026-12-03 02:10:00",
+    "updated_at": "2026-12-03 02:10:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc6c",
+    "company_id": "6ad7c1d7d2623ce816f4893f",
+    "applicant_user_id": "6ad888569c14d537c74aa9a8",
+    "rating": 4,
+    "comment": "Trao đổi cởi mở về mức lương và chế độ. Bài tập thiết kế hạ tầng sát thực tế.",
+    "reply": null,
+    "created_at": "2026-12-01 09:00:00",
+    "updated_at": "2026-12-01 09:00:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc6d",
+    "company_id": "6ad7c1d7d2623ce816f4893f",
+    "applicant_user_id": "6ad888569c14d537c74aa9a9",
+    "rating": 3,
+    "comment": "Phỏng vấn ổn, nhưng thông tin về vị trí trong buổi đầu còn chung chung, chưa rõ dự án cụ thể sẽ tham gia.",
+    "reply": null,
+    "created_at": "2026-11-30 04:25:00",
+    "updated_at": "2026-11-30 04:25:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ac19f65a30a1b8bc6e",
+    "company_id": "6ad7c1d7d2623ce816f4893a",
+    "applicant_user_id": "6ad888569c14d537c74aa99d",
+    "rating": 5,
+    "comment": "Trải nghiệm tốt nhất trong các công ty mình ứng tuyển: lịch hẹn rõ ràng, câu hỏi về FastAPI, hệ thống và mô hình AI đều có trao đổi hai chiều, kết quả báo trong 2 ngày.",
+    "reply": null,
+    "created_at": "2026-12-04 13:05:00",
+    "updated_at": "2026-12-04 13:05:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ad19f65a30a1b8bc6f",
+    "company_id": "6ad7c1d7d2623ce816f4893a",
+    "applicant_user_id": "6ad888569c14d537c74aa99e",
+    "rating": 5,
+    "comment": "Người phỏng vấn tôn trọng thời gian ứng viên, buổi nào cũng đúng giờ. Đề nghị có ghi rõ thời hạn phản hồi.",
+    "reply": null,
+    "created_at": "2026-12-02 06:50:00",
+    "updated_at": "2026-12-02 06:50:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ad19f65a30a1b8bc70",
+    "company_id": "6ad7c1d7d2623ce816f4893a",
+    "applicant_user_id": "6ad888569c14d537c74aa99f",
+    "rating": 4,
+    "comment": "Bài test về xử lý dữ liệu vector khá khó nhưng thú vị. HR hỗ trợ đổi giờ khi mình bận.",
+    "reply": null,
+    "created_at": "2026-11-29 11:35:00",
+    "updated_at": "2026-11-29 11:35:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ad19f65a30a1b8bc71",
+    "company_id": "6ad7c1d7d2623ce816f48935",
+    "applicant_user_id": "6ad888569c14d537c74aa993",
+    "rating": 4,
+    "comment": "Quy trình chuẩn: test online, phỏng vấn kỹ thuật ReactJS/NodeJS, phỏng vấn tiếng Anh với khách hàng. Mất khoảng 3 tuần từ lúc nộp đến khi nhận việc.",
+    "reply": null,
+    "created_at": "2026-12-03 04:00:00",
+    "updated_at": "2026-12-03 04:00:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ad19f65a30a1b8bc72",
+    "company_id": "6ad7c1d7d2623ce816f48935",
+    "applicant_user_id": "6ad888569c14d537c74aa994",
+    "rating": 3,
+    "comment": "Nhiều vòng nên hơi dài, có vòng lặp lại câu hỏi của vòng trước. Bù lại thông tin về dự án và chế độ được giải thích rõ.",
+    "reply": null,
+    "created_at": "2026-12-01 15:20:00",
+    "updated_at": "2026-12-01 15:20:00",
+    "deleted_at": null
+  },
+  {
+    "_id": "6b1587ad19f65a30a1b8bc73",
+    "company_id": "6ad7c1d7d2623ce816f48935",
+    "applicant_user_id": "6ad888569c14d537c74aa995",
+    "rating": 4,
+    "comment": "HR nhiệt tình, gửi trước tài liệu giới thiệu team. Buổi phỏng vấn kỹ thuật thực tế, không đánh đố.",
+    "reply": null,
+    "created_at": "2026-11-30 08:10:00",
+    "updated_at": "2026-11-30 08:10:00",
+    "deleted_at": null
+  }
+]

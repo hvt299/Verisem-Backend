@@ -21,7 +21,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.database.config import connect_to_mongo, close_mongo_connection
-from app.routers import auth_router, cv_router, job_router, admin_router, applicant_router, company_router, system_router, interview_router, subscription_router
+from app.routers import auth_router, cv_router, job_router, admin_router, applicant_router, company_router, company_review_router, system_router, interview_router, subscription_router
 from app.routers.upload_router import router as upload_router
 from app.services.nlp_engine import initialize_skill_map, refresh_system_settings
 from datetime import timedelta
@@ -44,6 +44,16 @@ async def auto_expire_jobs():
             logger.info(f"Cronjob Auto-Expire: Đã tự động đóng {modified_count} chiến dịch hết hạn.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi auto_expire_jobs: {str(e)}")
+
+async def auto_expire_stale_applications():
+    # P3 (07/12): applications left "new"/"reviewing" 30 days after their job ended become "expired".
+    try:
+        from app.services.application_workflow import expire_stale_applications
+        count = await expire_stale_applications()
+        if count > 0:
+            logger.info(f"Cronjob Applications: {count} đơn chưa xử lý của tin đã đóng quá 30 ngày chuyển sang 'Hết hạn'.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi auto_expire_stale_applications: {str(e)}")
 
 async def auto_downgrade_subscriptions():
     # COR-16: billing v2 keeps plans in the subscriptions collection; the old version edited the
@@ -76,6 +86,8 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(auto_expire_jobs, CronTrigger(minute=0)) 
     
     scheduler.add_job(auto_downgrade_subscriptions, CronTrigger(hour=0, minute=0))
+    
+    scheduler.add_job(auto_expire_stale_applications, CronTrigger(hour=1, minute=0))
     
     scheduler.add_job(cleanup_audit_logs, CronTrigger(day_of_week='sun', hour=2, minute=0))
     
@@ -119,6 +131,7 @@ app.include_router(job_router.router)
 app.include_router(cv_router.router)
 app.include_router(applicant_router.router)
 app.include_router(company_router.router)
+app.include_router(company_review_router.router)
 app.include_router(upload_router)
 app.include_router(system_router.router)
 app.include_router(interview_router.router)

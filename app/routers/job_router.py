@@ -5,10 +5,10 @@ from typing import List, Literal, Optional, Dict, Any
 from datetime import datetime, timezone
 from bson import ObjectId
 
-from app.core.security import ensure_job_manager, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter
+from app.core.security import ensure_job_manager, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter, get_job_scope_filter
 from app.middleware.subscription import get_company_plan_features, require_tier
 from app.database.config import Collections, db_instance
-from app.schemas.job_schema import JobCreateEnterprise, JobResponse
+from app.schemas.job_schema import JobCreateEnterprise, JobResponse, HRJobResponse
 from app.schemas.common_schema import JobStatus, UserRole, CompanyStatus, AuditAction
 from app.repositories.job_repository import JobRepository
 from app.repositories.company_repository import CompanyRepository
@@ -27,6 +27,19 @@ from app.core.security import ensure_job_manager, require_qstash_signature
 from pydantic import BaseModel
 
 RICH_TEXT_JOB_FIELDS = ("description", "requirements", "benefits", "other_info")
+# Changing only these does not use an edit of max_job_edits and does not re-score (P3 3.5).
+LABEL_ONLY_FIELDS = {"department_id", "is_hot"}
+
+
+async def _valid_department(department_id, company_id):
+    """A job's department must be one of the company's departments (or none)."""
+    if not department_id:
+        return None
+    from app.repositories.department_repository import DepartmentRepository
+    dept = await DepartmentRepository.get_by_id(department_id) if ObjectId.is_valid(department_id) else None
+    if not dept or dept.get("company_id") != company_id:
+        raise HTTPException(status_code=400, detail="Phòng ban không thuộc công ty")
+    return department_id
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["Job Management & Ranking"])
 
@@ -61,6 +74,12 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
         features = await get_company_plan_features(current_user.company_id)
         if not features.get("can_set_hot_job", False):
             job_dict.pop("is_hot", None)
+        # P3 3.5: custom AI weights were locked in the web app only. Without the feature the job
+        # is scored with the industry weights configured by the Admin.
+        if not features.get("can_customize_ai_weights", False):
+            job_dict["score_weights"] = None
+
+    job_dict["department_id"] = await _valid_department(job_dict.get("department_id"), job_dict["company_id"])
 
     company = await CompanyRepository.get_by_id(job_dict["company_id"])
     if not company or company.get("status") != CompanyStatus.VERIFIED.value:
@@ -90,45 +109,30 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
     job_id = await JobRepository.create(job_dict)
     return {"message": "Tạo chiến dịch thành công", "job_id": job_id}
 
-@router.get("/", response_model=List[JobResponse], dependencies=[Depends(require_hr_or_admin)])
-async def get_my_jobs(scope_filter: dict = Depends(get_scope_filter)):
-    pipeline = []
-    if scope_filter:
-        pipeline.append({"$match": scope_filter})
-        
-    pipeline.extend([
-        {"$sort": {"created_at": -1}},
-        {"$limit": 100},
-        {
-            "$lookup": {
-                "from": Collections.COMPANIES,
-                "let": {"c_id": {"$toObjectId": "$company_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$c_id"]}}},
-                    {"$project": {"name": 1}}
-                ],
-                "as": "company_info"
-            }
-        },
-        {"$unwind": {"path": "$company_info", "preserveNullAndEmptyArrays": True}}
-    ])
-    
-    jobs = await JobRepository.aggregate_jobs(pipeline)
-    
-    result = []
-    for job in jobs:
-        job["id"] = job.get("id") or str(job.pop("_id", ""))
-        
-        job["company_name"] = job.get("company_info", {}).get("name", "Công ty Ẩn danh")
-        
-        job.pop("company_info", None)
-        
-        result.append(job)
-        
-    return result
+@router.get("/quota/active")
+async def get_active_job_quota(current_user: CurrentUser = Depends(require_hr)):
+    """Open jobs of the whole company against the plan limit (what POST /jobs checks). The job list
+    of an HR Member holds only their assigned jobs, so the web app cannot count from it."""
+    features = await get_company_plan_features(current_user.company_id)
+    active = await JobRepository.count_documents({"company_id": current_user.company_id, "status": JobStatus.OPEN.value})
+    return {"active_jobs": active, "max_active_jobs": features.get("max_active_jobs", 3)}
 
-@router.get("/{job_id}", response_model=JobResponse, dependencies=[Depends(require_hr_or_admin)])
-async def get_job_detail(job_id: str, scope_filter: dict = Depends(get_scope_filter)):
+
+@router.get("/", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)])
+async def get_my_jobs(scope_filter: dict = Depends(get_job_scope_filter)):
+    # Plain queries instead of $lookup/let: same result, and testable on mongomock.
+    jobs = await JobRepository.find_many(dict(scope_filter), sort=[("created_at", -1)], limit=100)
+    company_ids = {j.get("company_id") for j in jobs if ObjectId.is_valid(j.get("company_id") or "")}
+    companies = await CompanyRepository.find_many(
+        {"_id": {"$in": [ObjectId(c) for c in company_ids]}}, projection={"name": 1}, limit=0, include_deleted=True
+    ) if company_ids else []
+    names = {c["id"]: c.get("name") for c in companies}
+    for job in jobs:
+        job["company_name"] = names.get(job.get("company_id")) or "Công ty Ẩn danh"
+    return jobs
+
+@router.get("/{job_id}", response_model=HRJobResponse, dependencies=[Depends(require_hr_or_admin)])
+async def get_job_detail(job_id: str, scope_filter: dict = Depends(get_job_scope_filter)):
     try:
         obj_id = ObjectId(job_id)
     except Exception:
@@ -137,6 +141,7 @@ async def get_job_detail(job_id: str, scope_filter: dict = Depends(get_scope_fil
     job = await JobRepository.find_one({"_id": obj_id, **scope_filter})
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch hoặc bạn không có quyền xem")
+    await live_job_counts(job)
     return job
 
 @router.put("/{job_id}")
@@ -173,18 +178,19 @@ async def update_job(
     features = await get_company_plan_features(current_user.company_id)
     max_edits = features.get("max_job_edits", 5)
     current_edits = existing_job.get("edit_count", 0)
-    
-    if current_edits >= max_edits:
-        raise HTTPException(status_code=403, detail=f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
 
     update_data = job_update.model_dump()
-    update_data["edit_count"] = current_edits + 1
+    if current_user.role != UserRole.ADMIN and not features.get("can_customize_ai_weights", False):
+        update_data["score_weights"] = existing_job.get("score_weights")  # P3 3.5: keep, never set
     # Không cho đổi công ty sở hữu job qua payload (chống chuyển job sang công ty khác)
     update_data["company_id"] = existing_job.get("company_id")
+    update_data["department_id"] = await _valid_department(update_data.get("department_id"), update_data["company_id"])
     for field in RICH_TEXT_JOB_FIELDS:
         update_data[field] = sanitize_rich_html(update_data.get(field))
     
-    if current_user.role != UserRole.ADMIN:
+    # P3 (decided 06/12): a plan with can_set_hot_job may also turn "hot" on or off when editing
+    # (3a4b2ff had made it admin-only, while the edit form showed the switch).
+    if current_user.role != UserRole.ADMIN and not features.get("can_set_hot_job", False):
         update_data.pop("is_hot", None)
 
     if not update_data.get("industry") or update_data["industry"] == "other":
@@ -195,6 +201,21 @@ async def update_job(
                 company_industries = company_data.get("industries", ["other"])
                 update_data["industry"] = company_industries[0] if company_industries else "other"
     ensure_valid_industries([update_data.get("industry")])
+
+    # P3 3.5: every save used to count as an edit and re-score all candidates, even with nothing
+    # changed. Now an unchanged form costs nothing, and moving the job to another department
+    # (an organisational label) is saved without using an edit or a re-scoring.
+    changed = {k for k, v in update_data.items() if existing_job.get(k) != v}
+    if not changed:
+        return {"status": "success", "message": "Không có thay đổi nào để lưu.", "rescore": "unchanged"}
+    if changed <= LABEL_ONLY_FIELDS:
+        await JobRepository.update(job_id, {**{k: update_data[k] for k in changed},
+                                            "updated_at": datetime.now(timezone.utc)}, extra_query=scope_filter)
+        return {"status": "success", "message": "Đã cập nhật chiến dịch (không tính lượt sửa).", "rescore": "unchanged"}
+
+    if current_edits >= max_edits:
+        raise HTTPException(status_code=403, detail=f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
+    update_data["edit_count"] = current_edits + 1
 
     compressed_jd = compress_jd_data(update_data)
     
@@ -251,9 +272,10 @@ async def delete_job(job_id: str, current_user: CurrentUser = Depends(require_hr
     return {"status": "success", "message": "Đã xóa chiến dịch. CV ứng viên vẫn được bảo lưu trong Kho hồ sơ."}
 
 @router.get("/{job_id}/ranking", dependencies=[Depends(require_hr_or_admin)])
-async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_filter)):
+async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_filter),
+                          job_scope: dict = Depends(get_job_scope_filter)):
     try:
-        job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+        job = await JobRepository.get_by_id(job_id, extra_query=job_scope)
     except:
         raise HTTPException(status_code=400, detail="Mã Job không hợp lệ")
         
@@ -496,44 +518,36 @@ async def get_public_jobs(
 
     return response_payload
 
+async def live_job_counts(job: dict) -> None:
+    """Applications and saves counted from their collections (P3 3.5): num_applications was never
+    updated when someone applied, and the stored counters held seed values."""
+    from app.repositories.user_interactions_repository import SavedJobRepository
+    job["num_applications"] = await ApplicationRepository.count_documents({"job_id": job["id"]})
+    job["save_count"] = await SavedJobRepository.count_documents({"job_id": job["id"]})
+
+
 @router.get("/public/{job_id}", response_model=JobResponse)
-async def get_public_job_detail(job_id: str):
+async def get_public_job_detail(job_id: str, request: Request):
     try:
         obj_id = ObjectId(job_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Định dạng ID không hợp lệ")
 
-    pipeline = [
-        {"$match": {"_id": obj_id, "status": JobStatus.OPEN.value}},
-        {
-            "$lookup": {
-                "from": Collections.COMPANIES,
-                "let": {"c_id": {"$toObjectId": "$company_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$c_id"]}, "status": CompanyStatus.VERIFIED.value}},
-                    {"$project": {"name": 1}}
-                ],
-                "as": "company_info"
-            }
-        },
-        {"$unwind": {"path": "$company_info", "preserveNullAndEmptyArrays": False}}
-    ]
-
-    jobs = await JobRepository.aggregate_jobs(pipeline)
-    
-    if not jobs or len(jobs) == 0:
+    # Plain queries instead of $lookup/let: same result, and testable on mongomock.
+    job = await JobRepository.find_one({"_id": obj_id, "status": JobStatus.OPEN.value})
+    company = await CompanyRepository.find_one(
+        {"_id": ObjectId(job["company_id"]), "status": CompanyStatus.VERIFIED.value}
+    ) if job and ObjectId.is_valid(job.get("company_id") or "") else None
+    if not job or not company:
         raise HTTPException(status_code=404, detail="Không tìm thấy việc làm hoặc chiến dịch đã đóng")
-        
-    job = jobs[0]
-    job["id"] = job.get("id") or str(job.pop("_id", ""))
-    
-    current_views = job.get("view_count", 0)
-    await JobRepository.update_custom({"_id": obj_id}, {"$inc": {"view_count": 1}})
-    job["view_count"] = current_views + 1
-    
-    job["company_name"] = job.get("company_info", {}).get("name", "Công ty Ẩn danh")
-    job.pop("company_info", None)
-    
+
+    from app.services.view_counter import should_count
+    if should_count(request, "job", job["id"], job.get("company_id")):
+        await JobRepository.update_custom({"_id": obj_id}, {"$inc": {"view_count": 1}})
+        job["view_count"] = job.get("view_count", 0) + 1
+    await live_job_counts(job)
+
+    job["company_name"] = company.get("name") or "Công ty Ẩn danh"
     return job
 
 @router.post("/{job_id}/rescore", dependencies=[Depends(require_hr)])

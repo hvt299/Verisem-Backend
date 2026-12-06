@@ -23,7 +23,7 @@ def test_talent_pool_error_is_generic(client, make_user, monkeypatch):
 
 
 def test_recent_applications_error_is_generic(client, make_user, monkeypatch):
-    monkeypatch.setattr("app.routers.cv_router.ApplicationRepository.aggregate_applications", _aboom)
+    monkeypatch.setattr("app.routers.cv_router.ApplicationRepository.find_many", _aboom)  # the endpoint no longer aggregates (P3 group 3)
     _, headers = make_user("hr_owner", company_id="c1")
     r = client.get("/api/v1/cv/applications/recent", headers=headers)
     assert r.status_code == 500

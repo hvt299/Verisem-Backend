@@ -13726,5 +13726,21 @@
     "action_type": "AI_INTERVIEW_GEN",
     "credit_cost": 2,
     "created_at": "2026-12-02 07:36:05.431000"
+  },
+  {
+    "_id": "6b15652e124d8eb16e4149a6",
+    "owner_type": "company",
+    "owner_id": "6ad7c1d7d2623ce816f48935",
+    "actor_id": "6ad7c1d7d2623ce816f48936",
+    "delta": -5,
+    "reason": "REVERSE_MATCHING",
+    "grant_id": "6ad91e8d54b112f1fb52d716",
+    "order_id": null,
+    "balance_after": 5473,
+    "company_id": "6ad7c1d7d2623ce816f48935",
+    "user_id": "6ad7c1d7d2623ce816f48936",
+    "action_type": "REVERSE_MATCHING",
+    "credit_cost": 5,
+    "created_at": "2026-12-06 13:37:50.639000"
   }
 ]

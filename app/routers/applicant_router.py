@@ -46,6 +46,14 @@ async def require_applicant(current_user: CurrentUser = Depends(get_current_user
 def _prepare_cv_for_scoring(cv_doc: dict, job: dict) -> dict:
     return build_scoring_input(cv_doc, job.get("jd_search_text", ""))
 
+@router.get("/jobs/recommended")
+async def recommended_jobs(current_applicant: CurrentUser = Depends(require_applicant)):
+    """Open jobs ranked by the skills of the applicant's CVs (P3 3.5): the dashboard used to show
+    the newest jobs of the platform under "based on your skills"."""
+    from app.services.job_recommendation_service import recommend
+    return await recommend(current_applicant.id)
+
+
 @router.get("/jobs")
 async def list_open_jobs():
     pipeline = [
@@ -113,56 +121,40 @@ async def list_open_jobs():
 
 @router.get("/my-applications")
 async def my_applications(current_applicant: CurrentUser = Depends(require_applicant)):
-    pipeline = [
-        {"$match": {"applicant_user_id": current_applicant.id}},
-        {"$sort": {"applied_at": -1}},
-        {"$limit": 100},
-        {"$project": {
-            "ai_score": 0, 
-            "note": 0, 
-            "notes": 0 
-        }},
-        {
-            "$lookup": {
-                "from": Collections.JOBS,
-                "let": {"j_id": {"$toObjectId": "$job_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$j_id"]}}},
-                    {"$project": {"title": 1}}
-                ],
-                "as": "job_info"
-            }
-        },
-        {"$unwind": {"path": "$job_info", "preserveNullAndEmptyArrays": True}},
-        {
-            "$lookup": {
-                "from": Collections.COMPANIES,
-                "let": {"c_id": {"$toObjectId": "$company_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$c_id"]}}},
-                    {"$project": {"name": 1}}
-                ],
-                "as": "company_info"
-            }
-        },
-        {"$unwind": {"path": "$company_info", "preserveNullAndEmptyArrays": True}}
-    ]
-    
-    apps = await ApplicationRepository.aggregate_applications(pipeline)
-    
-    result = []
+    """The applicant's applications with job title, company name and interview rounds.
+
+    Plain queries instead of $lookup (P3 group 3): the rounds now live in the `interviews`
+    collection. HR-only data (score, notes, rejection reason, who changed what) is left out."""
+    apps = await ApplicationRepository.find_many(
+        {"applicant_user_id": current_applicant.id},
+        projection={"ai_score": 0, "note": 0, "notes": 0, "rejection_reason": 0, "interview_schedules": 0},
+        sort=[("applied_at", -1)], limit=100,
+    )
+    job_ids = [ObjectId(a["job_id"]) for a in apps if ObjectId.is_valid(a.get("job_id") or "")]
+    company_ids = [ObjectId(a["company_id"]) for a in apps if ObjectId.is_valid(a.get("company_id") or "")]
+    jobs = {j["id"]: j.get("title") for j in await JobRepository.find_many(
+        {"_id": {"$in": job_ids}}, projection={"title": 1}, limit=0, include_deleted=True)} if job_ids else {}
+    companies = {c["id"]: c.get("name") for c in await CompanyRepository.find_many(
+        {"_id": {"$in": company_ids}}, projection={"name": 1}, limit=0, include_deleted=True)} if company_ids else {}
+
+    from app.repositories.interview_repository import InterviewRepository
+    rounds = await InterviewRepository.find_many(
+        {"application_id": {"$in": [a["id"] for a in apps]}},
+        projection={"application_id": 1, "round_name": 1, "scheduled_time": 1, "duration_minutes": 1,
+                    "location": 1, "meeting_url": 1, "message": 1, "status": 1},
+        sort=[("scheduled_time", 1)], limit=0,
+    ) if apps else []
+    rounds_by: dict = {}
+    for r in rounds:
+        rounds_by.setdefault(r.pop("application_id"), []).append(r)
+
     for a in apps:
-        a["id"] = a.get("id") or str(a.pop("_id", ""))
-        
-        a["job_title"] = a.get("job_info", {}).get("title", "Chiến dịch đã xóa")
-        a["company_name"] = a.get("company_info", {}).get("name", "Công ty Ẩn danh")
-        
-        a.pop("job_info", None)
-        a.pop("company_info", None)
-        
-        result.append(a)
-        
-    return result
+        a["job_title"] = jobs.get(a.get("job_id")) or "Chiến dịch đã xóa"
+        a["company_name"] = companies.get(a.get("company_id")) or "Công ty Ẩn danh"
+        a["interviews"] = rounds_by.get(a["id"], [])
+        a["status_history"] = [{k: v for k, v in h.items() if k in ("from_status", "to_status", "changed_at")}
+                               for h in a.get("status_history") or []]
+    return apps
 
 @router.get("/notifications")
 async def get_notifications(current_user: CurrentUser = Depends(get_current_user)):
@@ -369,6 +361,18 @@ async def add_cv_via_url(
         "message": "Đã thêm và phân tích CV từ URL"
     }
 
+async def new_application_recipients(job: dict) -> list:
+    """HR users told about a new application: the company's Owner(s) and the HR assigned to the job
+    (P3 group 3). It used to be only the job's creator, who may no longer be assigned to it."""
+    from app.repositories.user_repository import UserRepository
+    owners = await UserRepository.find_many(
+        {"company_id": job.get("company_id"), "role": UserRole.HR_OWNER.value, "is_active": {"$ne": False}},
+        projection={"_id": 1}, limit=0,
+    ) if job.get("company_id") else []
+    ids = [o["id"] for o in owners] + list(job.get("assigned_hr_ids") or [])
+    return list(dict.fromkeys(i for i in ids if i))
+
+
 @router.post("/jobs/{job_id}")
 @limiter.limit("10/minute", key_func=user_key)
 async def apply_to_job(
@@ -456,10 +460,9 @@ async def apply_to_job(
     }
     app_id = await ApplicationRepository.create(app_record)
 
-    hr_owner_id = job.get("created_by_user_id")
-    if hr_owner_id:
+    for hr_user_id in await new_application_recipients(job):
         await NotificationRepository.create({
-            "recipient_user_id": hr_owner_id,
+            "recipient_user_id": hr_user_id,
             "recipient_type": NotificationActorType.HR_USER.value,
             "sender_id": current_applicant.id,
             "sender_type": NotificationActorType.APPLICANT.value,
@@ -475,6 +478,61 @@ async def apply_to_job(
         })
 
     return {"status": "success", "message": "Nộp hồ sơ thành công bằng CV từ thư viện!"}
+
+WITHDRAWABLE_STATUSES = {ApplicationStatus.NEW.value, ApplicationStatus.REVIEWING.value,
+                         ApplicationStatus.INTERVIEW.value, ApplicationStatus.OFFERED.value}
+
+
+@router.post("/applications/{application_id}/withdraw")
+@limiter.limit("20/minute", key_func=user_key)
+async def withdraw_application(
+    request: Request,
+    response: Response,
+    application_id: str,
+    current_applicant: CurrentUser = Depends(require_applicant)
+):
+    """The applicant withdraws an application (status `withdrawn` existed but nothing set it).
+    The person stays in the company's talent pool with the label "Đã rút"."""
+    app_doc = await ApplicationRepository.find_one(
+        {"_id": ObjectId(application_id), "applicant_user_id": current_applicant.id}
+    ) if ObjectId.is_valid(application_id) else None
+    if not app_doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
+    if app_doc.get("status") not in WITHDRAWABLE_STATUSES:
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã có kết quả hoặc đã rút, không thể rút nữa")
+
+    now = datetime.now(timezone.utc)
+    changed = await ApplicationRepository.update_custom(
+        {"_id": ObjectId(application_id), "applicant_user_id": current_applicant.id,
+         "status": {"$in": list(WITHDRAWABLE_STATUSES)}},
+        {"$set": {"status": ApplicationStatus.WITHDRAWN.value, "updated_at": now, "withdrawn_at": now},
+         "$push": {"status_history": {"from_status": app_doc.get("status"), "to_status": ApplicationStatus.WITHDRAWN.value,
+                                      "changed_by_user_id": current_applicant.id, "changed_at": now}}},
+    )
+    if not changed:
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã có kết quả hoặc đã rút, không thể rút nữa")
+    from app.services.application_workflow import cancel_open_rounds
+    await cancel_open_rounds(application_id, "withdrawn")
+
+    job = await JobRepository.get_by_id(app_doc.get("job_id"), include_deleted=True) or {}
+    for hr_user_id in await new_application_recipients(job):
+        await NotificationRepository.create({
+            "recipient_user_id": hr_user_id,
+            "recipient_type": NotificationActorType.HR_USER.value,
+            "sender_id": current_applicant.id,
+            "sender_type": NotificationActorType.APPLICANT.value,
+            "action_type": NotificationActionType.APPLICATION_UPDATED.value,
+            "title": "Ứng viên rút hồ sơ",
+            "message": f"Ứng viên {(app_doc.get('cv_snapshot') or {}).get('display_name') or ''} đã rút hồ sơ khỏi vị trí '{job.get('title', '')}'",
+            "type": NotificationType.WARNING.value,
+            "entity_ref": {"type": "application", "id": application_id},
+            "payload": {"job_id": app_doc.get("job_id")},
+            "action_url": f"/hr/jobs/{app_doc.get('job_id')}",
+            "status": NotificationReadStatus.UNREAD.value,
+            "created_at": now,
+        })
+    return {"status": "success", "message": "Đã rút hồ sơ ứng tuyển"}
+
 
 @router.get("/library")
 async def get_my_cv_library(current_applicant: CurrentUser = Depends(require_applicant)):

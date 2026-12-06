@@ -201,6 +201,18 @@ I18N_MESSAGES = {
                 <p style="margin: 0;">Trân trọng,<br/><strong>Bộ phận Tuyển dụng - {{company_name}}</strong></p>
             """
         },
+        "job_invite": {
+            "subject": "{company_name} mời bạn ứng tuyển vị trí {job_title}",
+            "content": f"""
+                <p style="font-size: 16px; margin: 0 0 16px;">Xin chào <strong>{{name}}</strong>,</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Nhà tuyển dụng <strong style="color: {COLOR_TEXT};">{{company_name}}</strong> đã xem hồ sơ công khai của bạn trên Verisem và mời bạn ứng tuyển vị trí <strong style="color: {COLOR_TEXT};">{{job_title}}</strong>.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Thông tin liên hệ của bạn chỉ được chia sẻ với công ty khi bạn nộp hồ sơ.</p>
+                <div style="text-align: center; margin: 32px 0;">
+                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">XEM VIỆC LÀM</a>
+                </div>
+                <p style="font-size: 13px; color: {COLOR_TEXT_SUBTLE}; margin: 0;"><em>Không muốn nhận lời mời? Tắt "Cho nhà tuyển dụng tìm thấy tôi" trong trang Hồ sơ.</em></p>
+            """
+        },
         "ticket_reply": {
             "subject": "[Verisem] Phản hồi yêu cầu hỗ trợ #{ticket_id}",
             "content": f"""
@@ -262,6 +274,18 @@ I18N_MESSAGES = {
                   <a href="{{link}}" style="background-color: {COLOR_SUCCESS_500}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">ACCEPT INVITATION</a>
                 </div>
                 <p style="font-size: 13px; color: {COLOR_TEXT_SUBTLE}; margin: 0;"><em>*Note: This link expires in 7 days. Do not share this link with others.</em></p>
+            """
+        },
+        "job_invite": {
+            "subject": "{company_name} invites you to apply for {job_title}",
+            "content": f"""
+                <p style="font-size: 16px; margin: 0 0 16px;">Hello <strong>{{name}}</strong>,</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">The employer <strong style="color: {COLOR_TEXT};">{{company_name}}</strong> found your public profile on Verisem and invites you to apply for <strong style="color: {COLOR_TEXT};">{{job_title}}</strong>.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Your contact details are shared with the company only when you apply.</p>
+                <div style="text-align: center; margin: 32px 0;">
+                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">VIEW THE JOB</a>
+                </div>
+                <p style="font-size: 13px; color: {COLOR_TEXT_SUBTLE}; margin: 0;"><em>Don't want invitations? Turn off "Let employers find me" on your Profile page.</em></p>
             """
         },
         "ticket_reply": {
@@ -428,6 +452,24 @@ def send_interview_email(
 
     html_content = get_base_html(inner_html)
     background_tasks.add_task(send_email_via_brevo, to, subject, html_content)
+
+def send_job_invitation_email(
+    background_tasks: BackgroundTasks,
+    to: str,
+    name: str,
+    job_title: str,
+    company_name: str,
+    job_id: str,
+    lang: str = "vi"
+):
+    """Talent discovery (P3 group 3): an employer invites a searchable applicant to apply."""
+    link = f"{FRONTEND_URL.rstrip('/')}/jobs/{quote(str(job_id), safe='')}"
+    template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["job_invite"]
+    subject = template["subject"].format(job_title=job_title, company_name=company_name)
+    inner_html = template["content"].format(
+        name=_e(name), job_title=_e(job_title), company_name=_e(company_name), link=_e(link)
+    )
+    background_tasks.add_task(send_email_via_brevo, to, subject, get_base_html(inner_html))
 
 def send_ticket_reply_email(
     background_tasks: BackgroundTasks,

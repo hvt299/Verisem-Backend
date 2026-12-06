@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from bson import ObjectId
 from typing import Dict, Any
 from app.repositories.job_repository import JobRepository
 from app.repositories.application_repository import ApplicationRepository
@@ -166,6 +167,10 @@ class AnalyticsService:
             }
         }
 
+    @staticmethod
+    def _aware(value: datetime) -> datetime:
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
     @classmethod
     async def get_member_workspace_metrics(cls, user_id: str) -> Dict[str, Any]:
         now = datetime.now(timezone.utc)
@@ -178,16 +183,33 @@ class AnalyticsService:
         job_ids = [job["job_id"] for job in assigned_jobs]
         job_dict = {job["job_id"]: job.get("title", "Chiến dịch") for job in assigned_jobs}
         
-        interviews = await ApplicationRepository.get_todays_interviews(job_ids)
+        # P3 group 3: real interview rounds (collection `interviews`) of the member's jobs or panels,
+        # instead of fixed time slots over the applications at status "interview".
+        from app.services.application_workflow import VN_TZ, ROUND_SCHEDULED
+        from app.repositories.interview_repository import InterviewRepository
+        local_now = now.astimezone(VN_TZ)
+        day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        week_start = day_start - timedelta(days=day_start.weekday())
+        member_scope = {"status": ROUND_SCHEDULED, "$or": [{"job_id": {"$in": job_ids}}, {"interviewers": user_id}]}
+        interviews = await InterviewRepository.find_many(
+            {**member_scope, "scheduled_time": {"$gte": week_start.astimezone(timezone.utc),
+                                                "$lt": (week_start + timedelta(days=7)).astimezone(timezone.utc)}},
+            sort=[("scheduled_time", 1)], limit=0)
+        today_rounds = [r for r in interviews
+                        if day_start <= cls._aware(r["scheduled_time"]).astimezone(VN_TZ) < day_start + timedelta(days=1)]
+        names = {}
+        if today_rounds:
+            apps = await ApplicationRepository.find_many(
+                {"_id": {"$in": [ObjectId(r["application_id"]) for r in today_rounds if ObjectId.is_valid(r.get("application_id") or "")]}},
+                projection={"cv_snapshot.display_name": 1}, limit=0, include_deleted=True)
+            names = {a["id"]: (a.get("cv_snapshot") or {}).get("display_name") for a in apps}
         today_schedule = []
-        
-        time_slots = ["09:30", "11:00", "14:00", "15:30", "16:45"]
-        for idx, inv in enumerate(interviews):
-            job_title = job_dict.get(inv["job_id"], "Vị trí tuyển dụng")
+        for inv in today_rounds:
+            job_title = job_dict.get(inv.get("job_id"), "Vị trí tuyển dụng")
             today_schedule.append({
-                "time": time_slots[idx % len(time_slots)],
-                "title": f"Phỏng vấn - {job_title}",
-                "subtitle": f"Ứng viên: {inv.get('candidate_name', 'Ẩn danh')}",
+                "time": f"{cls._aware(inv['scheduled_time']).astimezone(VN_TZ):%H:%M}",
+                "title": f"{inv.get('round_name') or 'Phỏng vấn'} - {job_title}",
+                "subtitle": f"Ứng viên: {names.get(inv.get('application_id')) or 'Ẩn danh'}",
                 "type": "interview"
             })
 
@@ -220,28 +242,24 @@ class AnalyticsService:
                 app["job_title"] = job_dict.get(app["job_id"], "Vị trí tuyển dụng")
                 recent_apps.append(app)
 
-        # 1. Daily Assigned CVs (Area chart)
-        now = datetime.now(timezone.utc)
-        velocity_chart = []
-        for i in range(13, -1, -1):
-            date_str = (now - timedelta(days=i)).strftime("%Y-%m-%d")
-            velocity_chart.append({"date": date_str, "count": 0})
-            
-        has_real_velocity = False
-        if job_ids:
-            raw_velocity = await ApplicationRepository.aggregate_applications([
-                {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": now - timedelta(days=14)}}},
-                {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-            ])
-            velocity_dict = {item.get("_id"): item["count"] for item in raw_velocity}
-            for day in velocity_chart:
-                count = velocity_dict.get(day["date"], 0)
-                day["count"] = count
-                if count > 0: has_real_velocity = True
-                
+        # 1. Processing velocity (area chart, "Tốc độ xử lý hồ sơ"): status changes made by this
+        # member per day over 14 days (Vietnam dates). P3: it used to count new applications.
+        from app.services.application_workflow import VN_TZ as _VN, STATUS_LABELS
+        apps_mine = await ApplicationRepository.find_many(
+            {"job_id": {"$in": job_ids}}, projection={"status": 1, "status_history": 1, "applied_at": 1},
+            limit=0) if job_ids else []
+        today_vn = now.astimezone(_VN).date()
+        days = [today_vn - timedelta(days=i) for i in range(13, -1, -1)]
+        per_day = {d: 0 for d in days}
+        for app in apps_mine:
+            for h in app.get("status_history") or []:
+                at = h.get("changed_at")
+                if h.get("changed_by_user_id") == user_id and isinstance(at, datetime):
+                    d = cls._aware(at).astimezone(_VN).date()
+                    if d in per_day:
+                        per_day[d] += 1
+        velocity_chart = [{"date": f"{d:%d/%m}", "count": per_day[d]} for d in days]
 
-                
-            
         # 2. AI Score Histogram for Assigned Jobs
         ai_score_histogram = []
         if job_ids:
@@ -265,38 +283,28 @@ class AnalyticsService:
             for item in raw_status:
                 status = item.get("_id")
                 status_distribution.append({
-                    "name": status,
+                    "status": status,
+                    "name": STATUS_LABELS.get(status, status),
                     "value": item["count"]
                 })
         
 
         
-        time_in_stage = []
-        if job_ids:
-            time_pipeline = [
-                {"$match": {"job_id": {"$in": job_ids}, "status": ApplicationStatus.HIRED.value, "deleted_at": None}},
-                {"$project": {
-                    "month": {"$dateToString": {"format": "%m", "date": "$applied_at"}},
-                    "diff_ms": {"$subtract": ["$updated_at", "$applied_at"]}
-                }},
-                {"$group": {"_id": "$month", "avg_ms": {"$avg": "$diff_ms"}}},
-                {"$sort": {"_id": 1}}
-            ]
-            raw_time = await ApplicationRepository.aggregate_applications(time_pipeline)
-            for item in raw_time:
-                days = item["avg_ms"] / (1000 * 60 * 60 * 24) if item.get("avg_ms") else 0
-                month_str = item.get("_id")
-                if month_str:
-                    time_in_stage.append({
-                        "date": f"Tháng {month_str}",
-                        "days": round(days, 1)
-                    })
-
-
-
-
-
-
+        # Average days from applying to the first status change ("Số ngày ngâm CV"), by month of
+        # application over the last 6 months. P3: it used updated_at - applied_at of hired
+        # applications, which gave negative values.
+        waits: dict = {}
+        six_months_ago = now - timedelta(days=183)
+        for app in apps_mine:
+            applied = cls._aware(app["applied_at"]) if isinstance(app.get("applied_at"), datetime) else None
+            changes = sorted(cls._aware(h["changed_at"]) for h in app.get("status_history") or []
+                             if isinstance(h.get("changed_at"), datetime))
+            if not applied or applied < six_months_ago or not changes or changes[0] < applied:
+                continue
+            month = applied.astimezone(_VN).strftime("%Y-%m")
+            waits.setdefault(month, []).append((changes[0] - applied).total_seconds() / 86400)
+        time_in_stage = [{"date": f"Tháng {m[5:]}/{m[:4]}", "days": round(sum(v) / len(v), 1)}
+                         for m, v in sorted(waits.items())]
 
         personal_funnel = []
         if job_ids:

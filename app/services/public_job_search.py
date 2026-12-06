@@ -18,6 +18,7 @@ PUBLIC_STATUSES = [JobStatus.OPEN.value, JobStatus.CLOSED.value, JobStatus.EXPIR
 # Internal fields a visitor never needs: embeddings, search text, the HR team, scoring setup.
 PUBLIC_JOB_PROJECTION = {f: 0 for f in (
     "jd_vector_ref", "jd_search_text", "assigned_hr_ids", "created_by_user_id", "score_weights",
+    "department_id", "talent_discovery",
 )}
 
 SORTS = {

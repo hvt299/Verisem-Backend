@@ -27,11 +27,13 @@ REFERENCE_SNAPSHOTS = {"backup_pre_reset_20261123_111119", "backup_pre_reset_202
                        "backup_pre_reset_20261203_001946",  # 001946: + 3 demo cheat CVs (@forensics.example) in job 1
                        "backup_pre_reset_20261203_105123",  # 105123: career metrics of demo j1cv01/j1cv03 re-extracted
                        "backup_pre_reset_20261205_164743",  # 164743: only subscription_plans pricing text (AI Mentor)
-                       "backup_pre_reset_20261205_220250"}  # 220250: job deadlines string -> date, 72 demo jobs expired (P3-1d)
+                       "backup_pre_reset_20261205_220250",  # 220250: job deadlines string -> date, 72 demo jobs expired (P3-1d)
+                       "backup_pre_reset_20261206_232821"}  # 232821: + 15 company reviews, public counters recounted (P3 group 3)
 _HYBRID_FINANCE = ["0.992", "0.950", "1.000", "1.000", "0.760", "0.937"]
 HYBRID_ROWS = {"backup_pre_reset_20261202_194507": _HYBRID_FINANCE, "backup_pre_reset_20261202_210928": _HYBRID_FINANCE,
                "backup_pre_reset_20261203_001946": _HYBRID_FINANCE, "backup_pre_reset_20261203_105123": _HYBRID_FINANCE,
-               "backup_pre_reset_20261205_164743": _HYBRID_FINANCE, "backup_pre_reset_20261205_220250": _HYBRID_FINANCE}
+               "backup_pre_reset_20261205_164743": _HYBRID_FINANCE, "backup_pre_reset_20261205_220250": _HYBRID_FINANCE,
+               "backup_pre_reset_20261206_232821": _HYBRID_FINANCE}
 
 
 def _newest_local_snapshot():

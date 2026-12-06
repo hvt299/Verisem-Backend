@@ -183,6 +183,60 @@ class AuthService:
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
 
     @staticmethod
+    async def anonymize_applications(user_id: str):
+        """P3 group 3 (section 3.1): the applications of a deleted account kept the name, e-mail and
+        phone in cv_snapshot. Mask them, withdraw the open ones, and drop the person from every
+        company's talent pool (applicant_anonymized_at)."""
+        from app.schemas.common_schema import ApplicationStatus
+        now = utc_now()
+        masked = {"full_name": "Ứng viên đã xóa tài khoản"}
+        open_statuses = [ApplicationStatus.NEW.value, ApplicationStatus.REVIEWING.value,
+                         ApplicationStatus.INTERVIEW.value, ApplicationStatus.OFFERED.value]
+        for query in ({"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}):
+            apps = await ApplicationRepository.find_many(dict(query), projection={"status": 1}, limit=0)
+            for app in apps:
+                update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
+                                   "applicant_anonymized_at": now, "updated_at": now}}
+                if app.get("status") in open_statuses:
+                    update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
+                    update["$push"] = {"status_history": {"from_status": app.get("status"),
+                                                          "to_status": ApplicationStatus.WITHDRAWN.value,
+                                                          "changed_by_user_id": user_id, "changed_at": now,
+                                                          "reason": "account_deleted"}}
+                await ApplicationRepository.update_custom({"_id": ObjectId(app["id"])}, update)
+                if app.get("status") in open_statuses:
+                    from app.services.application_workflow import cancel_open_rounds
+                    await cancel_open_rounds(app["id"], "account_deleted")
+
+    @staticmethod
+    async def erase_applicant_files(user_id: str):
+        """Decided 06/12 (P3, question "how long may HR keep the CV file"): when an applicant deletes
+        the account, the files of their CVs and cover letters are deleted from storage at once, and
+        the text extracted from them (name, contact, raw text, vectors) is removed. Applications keep
+        their score and the masked candidate data, without the file. Re-scoring skips these CVs."""
+        from app.services.storage_service import delete_file_from_cloudinary
+        from app.repositories.cover_letter_repository import CoverLetterRepository
+        now = utc_now()
+        for repo, fields in ((CVRepository, ("file_url", "raw_text", "candidate_info", "cv_vector_ref", "extracted_skills",
+                                             "ai_mentor_reviews", "career_timeline")),
+                             (CoverLetterRepository, ("file_url", "raw_text", "content"))):
+            docs = await repo.find_many({"owner_user_id": user_id}, projection={"file_url": 1}, limit=0, include_deleted=True)
+            for doc in docs:
+                if doc.get("file_url"):
+                    try:
+                        await delete_file_from_cloudinary(doc["file_url"])
+                    except Exception:
+                        logger.exception("Could not delete file of %s %s", repo.collection_name, doc["id"])
+                await repo.update_custom({"_id": ObjectId(doc["id"])},
+                                         {"$set": {"erased_at": now, "deleted_at": now},
+                                          "$unset": {f: "" for f in fields}}, include_deleted=True)
+        from app.database.config import get_db, Collections
+        await get_db()[Collections.APPLICATIONS].update_many(
+            {"$or": [{"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}]},
+            {"$set": {"cv_snapshot.file_url": None, "cv_snapshot.file_erased_at": now},
+             "$unset": {"cv_snapshot.raw_text": ""}})
+
+    @staticmethod
     async def anonymize(current_user):
         user = await UserRepository.get_by_id(current_user.id)
         if user.get("role") == UserRole.HR_OWNER.value and user.get("company_id"):
@@ -201,6 +255,10 @@ class AuthService:
         )
         if user.get("role") == UserRole.APPLICANT.value:
             await ApplicantProfileRepository.update_custom({"user_id": current_user.id}, {"$set": {"deleted_at": utc_now()}, "$unset": {"phone": "", "address": ""}})
+            await AuthService.anonymize_applications(current_user.id)
+            await AuthService.erase_applicant_files(current_user.id)
+            from app.services.company_review_service import remove_reviews_of
+            await remove_reviews_of(current_user.id)
         await RefreshTokenRepository.delete_many({"user_id": current_user.id})
         await log_action(actor_id=current_user.id, actor_role=user.get("role"), action=AuditAction.USER_ANONYMIZED, target_type="user", target_id=current_user.id, note="Xóa ẩn danh")
         return {"status": "success", "message": "Xóa và ẩn danh thành công."}
@@ -456,6 +514,8 @@ class AuthService:
             "headline": profile.get("headline", ""),
             "expected_salary_min": profile.get("expected_salary_min"),
             "expected_salary_max": profile.get("expected_salary_max"),
+            # "Cho nhà tuyển dụng tìm thấy tôi" (talent discovery, P3 group 3); off unless turned on
+            "is_searchable": bool(profile.get("is_searchable", False)),
             "avatar_url": user.get("avatar_url", ""),
             "role": user.get("role"),
             "company_id": user.get("company_id"),

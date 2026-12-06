@@ -211,14 +211,64 @@ async def get_scope_filter(current_user: CurrentUser = Depends(get_current_user)
                 detail="Tài khoản HR Member chưa được gắn với công ty nào."
             )
         # COR-08: jobs, CVs and applications carry no department_id, so adding it to the
-        # filter hid every record from an HR Member placed in a department. Per-job access
-        # of members is enforced by ensure_job_manager (assigned_hr_ids).
+        # filter hid every record from an HR Member placed in a department. This is the
+        # company-wide ownership filter; what a member may SEE is narrowed further by
+        # get_job_scope_filter / get_application_scope_filter / get_cv_scope_filter (P3 group 3:
+        # a member sees only the jobs assigned to them), and writes go through ensure_job_manager.
         return {"company_id": current_user.company_id}
         
     elif current_user.role == UserRole.APPLICANT:
         return {"applicant_user_id": current_user.id}
         
     return {"_id": None}
+
+
+def is_hr_member(current_user) -> bool:
+    return current_user.role == UserRole.HR_MEMBER.value
+
+
+async def member_job_ids(current_user) -> list:
+    """Ids (str) of the jobs of the member's company that are assigned to the member."""
+    from app.repositories.job_repository import JobRepository
+    jobs = await JobRepository.find_many(
+        {"company_id": current_user.company_id, "assigned_hr_ids": current_user.id},
+        projection={"_id": 1}, limit=0,
+    )
+    return [j["id"] for j in jobs]
+
+
+async def get_job_scope_filter(current_user: CurrentUser = Depends(get_current_user)) -> Dict[str, Any]:
+    """Jobs the user may see. P3 group 3 (decided 05/12): an HR Member sees only the jobs assigned
+    to them; the Owner sees every job of the company (by role, so also in the Member view)."""
+    scope = await get_scope_filter(current_user)
+    if is_hr_member(current_user):
+        scope["assigned_hr_ids"] = current_user.id
+    return scope
+
+
+async def get_application_scope_filter(current_user: CurrentUser = Depends(get_current_user)) -> Dict[str, Any]:
+    """Applications the user may see: for an HR Member, only those of the jobs assigned to them."""
+    scope = await get_scope_filter(current_user)
+    if is_hr_member(current_user):
+        scope["job_id"] = {"$in": await member_job_ids(current_user)}
+    return scope
+
+
+async def get_cv_scope_filter(current_user: CurrentUser = Depends(get_current_user)) -> Dict[str, Any]:
+    """Company CVs (uploaded by HR, `cvs.company_id`) the user may see. An HR Member sees the CVs
+    they uploaded and the CVs placed in the jobs assigned to them."""
+    scope = await get_scope_filter(current_user)
+    if not is_hr_member(current_user):
+        return scope
+    from app.repositories.application_repository import ApplicationRepository
+    job_ids = await member_job_ids(current_user)
+    cv_ids = await ApplicationRepository.distinct(
+        "cv_snapshot.cv_document_id", {"company_id": current_user.company_id, "job_id": {"$in": job_ids}}
+    ) if job_ids else []
+    object_ids = [ObjectId(c) for c in cv_ids if c and ObjectId.is_valid(c)]
+    scope["$or"] = [{"uploaded_by_user_id": current_user.id}, {"_id": {"$in": object_ids}}]
+    return scope
+
 
 get_current_user_with_role = get_current_user
 

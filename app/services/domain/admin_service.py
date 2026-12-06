@@ -519,6 +519,36 @@ class AdminService:
             query["target_type"] = target_type
             
         reports = await ReportRepository.find_many(query, sort=[("created_at", -1)], limit=200)
+        # P3: the title of what was reported, for the Admin screen.
+        def ids(kind):
+            return [ObjectId(r["target_id"]) for r in reports
+                    if r.get("target_type") == kind and ObjectId.is_valid(r.get("target_id") or "")]
+        jobs = {j["id"]: j for j in await JobRepository.find_many(
+            {"_id": {"$in": ids("job")}}, projection={"title": 1, "status": 1, "is_suspended": 1, "company_id": 1},
+            limit=0, include_deleted=True)} if ids("job") else {}
+        companies = {c["id"]: c for c in await CompanyRepository.find_many(
+            {"_id": {"$in": ids("company")}}, projection={"name": 1, "status": 1}, limit=0, include_deleted=True)} if ids("company") else {}
+        reviews = {}
+        if ids("review"):
+            from app.repositories.user_interactions_repository import CompanyReviewRepository
+            reviews = {v["id"]: v for v in await CompanyReviewRepository.find_many(
+                {"_id": {"$in": ids("review")}}, projection={"company_id": 1, "rating": 1, "comment": 1, "deleted_at": 1},
+                limit=0, include_deleted=True)}
+            review_companies = {c["id"]: c.get("name") for c in await CompanyRepository.find_many(
+                {"_id": {"$in": [ObjectId(v["company_id"]) for v in reviews.values() if ObjectId.is_valid(v.get("company_id") or "")]}},
+                projection={"name": 1}, limit=0, include_deleted=True)}
+        for r in reports:
+            if r.get("target_type") == "review":
+                review = reviews.get(r.get("target_id")) or {}
+                r["target_title"] = f"Đánh giá {review.get('rating')}★ về {review_companies.get(review.get('company_id'), '?')}" if review else None
+                r["target_company_id"] = review.get("company_id")
+                r["target_comment"] = review.get("comment")
+                r["target_suspended"] = bool(review.get("deleted_at"))
+                continue
+            target = (jobs if r.get("target_type") == "job" else companies).get(r.get("target_id")) or {}
+            r["target_title"] = target.get("title") or target.get("name")
+            r["target_status"] = target.get("status")
+            r["target_suspended"] = bool(target.get("is_suspended"))
         return {"status": "success", "data": reports}
 
     @staticmethod
@@ -526,6 +556,10 @@ class AdminService:
         report = await ReportRepository.get_by_id(report_id)
         if not report:
             raise HTTPException(status_code=404, detail="Không tìm thấy báo cáo")
+        if action not in ("resolve", "reject"):
+            raise HTTPException(status_code=400, detail="Hành động không hợp lệ")
+        if report.get("status") != ReportStatus.PENDING.value:
+            raise HTTPException(status_code=409, detail="Báo cáo này đã được xử lý")
             
         new_status = ReportStatus.RESOLVED.value if action == "resolve" else ReportStatus.REJECTED.value
         audit_action = AuditAction.REPORT_RESOLVED if action == "resolve" else AuditAction.REPORT_REJECTED
@@ -546,7 +580,7 @@ class AdminService:
             action=audit_action,
             target_type="report",
             target_id=report_id,
-            note=f"Admin xử lý báo cáo: {payload.action_taken}"
+            note=f"Admin xử lý báo cáo ({new_status}): {payload.action_taken or payload.admin_notes}"
         )
         return {"status": "success", "message": f"Đã xử lý báo cáo thành {new_status}"}
 
