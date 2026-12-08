@@ -6,6 +6,7 @@ from typing import List, Literal, Optional
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
+from app.services.pii_redaction import redact_contact_details
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ async def extract_cv_metrics_with_llm(raw_text: str) -> dict:
         logger.warning("Chưa cấu hình GEMINI_API_KEY. Bỏ qua LLM Extraction.")
         return fallback_data
 
-    safe_text = (raw_text or "")[:8000]
+    safe_text = redact_contact_details(raw_text or "")[:8000]  # SEC-12: no e-mail/phone/links to the LLM
 
     prompt = f"""
     Bạn là một chuyên gia Nhân sự (Headhunter) lão luyện. Hãy phân tích đoạn text CV dưới đây.
@@ -135,7 +136,7 @@ async def generate_interview_questions(cv_text: str, jd_text: str) -> list:
     if not client:
         return []
 
-    safe_cv = (cv_text or "")[:8000]
+    safe_cv = redact_contact_details(cv_text or "")[:8000]  # SEC-12
     safe_jd = (jd_text or "")[:4000]
 
     prompt = f"""
@@ -209,7 +210,7 @@ async def generate_cv_mentor_review(cv_text: str, jd_text: str, job_title: str, 
         logger.warning("Chưa cấu hình GEMINI_API_KEY. Không chạy được AI Mentor.")
         return None
 
-    safe_cv = (cv_text or "")[:8000]
+    safe_cv = redact_contact_details(cv_text or "")[:8000]  # SEC-12
     safe_jd = (jd_text or "")[:4000]
     missing = ", ".join(missing_skills[:15]) or "(không có)"
 

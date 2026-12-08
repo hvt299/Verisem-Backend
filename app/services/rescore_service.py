@@ -9,6 +9,7 @@ calls POST /api/v1/jobs/internal/webhook/rescore. If QStash is not configured or
 fails, the work runs in a FastAPI BackgroundTask instead. The job carries rescore_status:
 queued -> running -> done | failed, with rescored_count and rescored_at.
 """
+from fastapi.concurrency import run_in_threadpool
 import logging
 import os
 from datetime import datetime, timezone
@@ -60,7 +61,7 @@ async def rescore_job_applications(job_id: str) -> int:
             cv_record = await CVRepository.get_by_id(cv_id, include_deleted=True) if cv_id else None  # BUG-08: kept for applications
             if not cv_record or cv_record.get("erased_at"):  # account deleted: keep the last score
                 continue
-            new_score = score_cv(build_scoring_input(cv_record, job.get("jd_search_text", "")), job)
+            new_score = await run_in_threadpool(score_cv, build_scoring_input(cv_record, job.get("jd_search_text", "")), job)
             await ApplicationRepository.update_by_query({"_id": app["_id"]}, {"$set": {"ai_score": new_score}})
             processed += 1
     except Exception:

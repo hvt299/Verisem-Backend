@@ -55,5 +55,5 @@ def test_hr_can_reopen_an_expired_application():
 
 
 def test_the_check_runs_every_day():
-    import app.main as main
+    import app.scheduler as main
     assert callable(main.auto_expire_stale_applications)

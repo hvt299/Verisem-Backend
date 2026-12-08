@@ -281,10 +281,21 @@ Hệ thống phân định 4 cấp bậc vai trò độc lập:
 
 ### 2.8. Tự động hóa Vận hành & Duy trì Toàn vẹn Hệ thống
 
-Sử dụng thư viện `APScheduler` điều phối các tác vụ định kỳ độc lập:
-* `auto_expire_jobs`: Thực thi mỗi giờ, tự động cập nhật trạng thái các tin tuyển dụng đã quá hạn nộp hồ sơ sang trạng thái `EXPIRED`.
-* `auto_downgrade_subscriptions`: Thực thi hàng ngày vào lúc 00:00 UTC, tự động chuyển đổi gói cước của các doanh nghiệp hết hạn thuê bao về gói `FREE`.
-* `cleanup_audit_logs`: Thực thi vào 02:00 Chủ Nhật hàng tuần, tự động dọn dẹp các bản ghi kiểm toán cũ hơn 90 ngày nhằm tối ưu hóa dung lượng lưu trữ.
+Các tác vụ định kỳ nằm trong `app/scheduler.py` và chạy trong **một process riêng** (`python -m app.scheduler`), không chạy trong các worker web. Mỗi lần chạy giữ một khóa trong collection `scheduler_runs` (một bản ghi cho mỗi tác vụ và mỗi phút), nên lỡ có hai scheduler thì tác vụ vẫn chỉ chạy một lần.
+* `auto_expire_jobs`: mỗi giờ, chuyển tin tuyển dụng quá hạn nộp sang `expired`.
+* `auto_downgrade_subscriptions`: 00:00 UTC hằng ngày, chuyển gói đã quá `period_end` sang `expired` (chủ gói về gói Free).
+* `auto_expire_stale_applications`: 01:00 UTC hằng ngày, đơn "Mới"/"Đang xem xét" của tin đã đóng hoặc hết hạn quá 30 ngày chuyển sang "Hết hạn".
+* `cleanup_audit_logs`: 02:00 UTC Chủ Nhật, xóa nhật ký cũ hơn 90 ngày.
+
+`SCHEDULER_MODE`: `embedded` (mặc định, cho `uvicorn app.main:app --reload` khi phát triển) thì process web tự chạy các tác vụ; `off` thì không. `scripts/start.sh` (lệnh khởi động của Docker image) chạy process scheduler bên cạnh `WEB_CONCURRENCY` worker Uvicorn và đặt `SCHEDULER_MODE=off` cho các worker. Khi không đặt `WEB_CONCURRENCY`, số worker tính theo giới hạn RAM của container (khoảng 200 MB mỗi worker, 65 MB cho scheduler): 512 MB được 1 worker, 1 GB được 3, tối đa 4.
+
+Khi có nhiều worker, mỗi worker giữ một bản cấu hình hệ thống và từ điển kỹ năng trong bộ nhớ. Admin sửa cấu hình hoặc kỹ năng thì bộ đếm phiên bản trong collection `config_versions` tăng, và các worker khác nạp lại trong vòng 15 giây (`app/services/config_sync.py`). Các bước nặng CPU hoặc chặn I/O của một request (đọc PDF/DOCX, forensics, trích xuất bằng luật, chấm điểm, Cloudinary SDK) chạy trong thread pool, nên event loop vẫn phục vụ request khác.
+
+### 2.9. Dữ liệu cá nhân (SEC-06, SEC-12)
+
+* **File riêng tư:** CV, thư giới thiệu và giấy phép kinh doanh (`POST /api/v1/upload?private=true`) lưu trên Cloudinary với kiểu `authenticated`; URL lưu trong DB không mở được. Mọi response JSON có URL đó được `PrivateFileLinkMiddleware` (`app/core/file_links.py`) đổi thành `{BACKEND_URL}/api/v1/files/view?token=...`, hết hạn sau 60 phút; endpoint kiểm token rồi tải file bằng URL ký có hạn của Cloudinary. Link client gửi ngược lên (ví dụ form cài đặt công ty) được đổi lại thành URL gốc trước khi tới route. Logo, ảnh đại diện, ảnh gallery và ảnh blog vẫn public.
+* **File cũ:** `scripts/privatize_existing_files.py` (mặc định chạy thử, `--apply` mới ghi Cloudinary và DB) chuyển các file đã tải lên trước đó sang riêng tư và cập nhật mọi tham chiếu.
+* **Gửi Gemini:** email, số điện thoại và link hồ sơ trong CV được thay bằng `[email]`, `[phone]`, `[link]` trước khi gửi (`app/services/pii_redaction.py`); các thông tin này do bước trích xuất bằng luật lấy từ văn bản gốc trên server.
 
 ---
 
@@ -412,9 +423,21 @@ CLOUDFLARE_TURNSTILE_SECRET=your_cloudflare_turnstile_secret_key
 ### Khởi động Ứng dụng
 
 ```bash
-# Khởi chạy máy chủ phát triển hỗ trợ tự động tải lại (Hot-reload)
+# Khởi chạy máy chủ phát triển hỗ trợ tự động tải lại (Hot-reload); cron chạy trong process này
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+
+### Chạy bằng Docker Compose
+
+`docker-compose.yml` dựng `api` (các worker Uvicorn), `scheduler` (process cron), `mongo` và `redis` cục bộ. Khóa API và dịch vụ ngoài (Gemini, endpoint embedding, Cloudinary, Brevo, ...) lấy từ `.env`; `MONGO_URL` và `REDIS_URL` luôn trỏ vào container, nên không ghi gì lên Atlas.
+
+```bash
+docker compose up -d --build                  # API ở http://localhost:8000
+docker compose --profile seed run --rm seed   # một lần: nạp bản backup mới nhất trong backups/ (thêm --force để ghi đè)
+docker compose logs -f scheduler
+```
+
+`scripts/restore_backup.py` dựng lại ObjectId và kiểu ngày giờ từ file JSON của backup, tạo các index mà Atlas đang có (gồm text index cho tìm kiếm), và từ chối ghi vào MongoDB Atlas. Web (`Verisem-Web`) chạy bằng `npm run dev` với `BACKEND_ORIGIN=http://localhost:8000`. Model embedding vẫn là endpoint BGE-M3 từ xa (`COLAB_API_URL`).
 
 Sau khi khởi chạy thành công, truy cập tài liệu giao diện tương tác:
 * **Swagger UI:** `http://localhost:8000/docs`

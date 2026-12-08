@@ -12,6 +12,7 @@ import zipfile
 from urllib.parse import urlparse, urljoin, unquote
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -22,50 +23,114 @@ cloudinary.config(
     api_secret=os.getenv("CLOUDINARY_API_SECRET")
 )
 
-async def upload_file_to_cloudinary(file_bytes: bytes, filename: str, target_folder: str = "ats_cv_library") -> str:
+# SEC-06 (P3 Group 2): CVs, cover letters and KYC licences are uploaded with the delivery type
+# "authenticated": Cloudinary refuses the plain URL. The API hands out short-lived links to
+# GET /api/v1/files/view (app/core/file_links.py), which fetches the file with a signed,
+# expiring Cloudinary download URL. Logos, avatars, gallery and blog images stay public.
+PRIVATE_DELIVERY_TYPE = "authenticated"
+PRIVATE_URL_TTL_SECONDS = 120  # the server-side download URL; the user-facing link has its own TTL
+
+_CLOUDINARY_URL = re.compile(
+    r"^https?://res\.cloudinary\.com/(?P<cloud>[^/]+)/(?P<resource_type>image|raw|video)/"
+    r"(?P<type>upload|authenticated|private)/(?:s--[\w-]+--/)?(?:v\d+/)?(?P<path>[^?#]+)")
+
+
+_SIGNATURE_PART = re.compile(r"/s--[\w-]+--/")
+
+
+def parse_cloudinary_url(url: str) -> dict | None:
+    """{"resource_type", "type", "public_id", "format"} of a Cloudinary delivery URL, else None.
+    Raw files keep their extension in the public_id; images and PDFs do not."""
+    m = _CLOUDINARY_URL.match(url or "")
+    if not m:
+        return None
+    path, resource_type = unquote(m.group("path")), m.group("resource_type")
+    stem, dot, ext = path.rpartition(".")
+    if resource_type == "raw" or not dot:
+        public_id, fmt = path, (ext.lower() if dot else "")
+    else:
+        public_id, fmt = stem, ext.lower()
+    return {"resource_type": resource_type, "type": m.group("type"), "public_id": public_id, "format": fmt,
+            "cloud": m.group("cloud")}
+
+
+def is_private_file_url(url) -> bool:
+    info = parse_cloudinary_url(url) if isinstance(url, str) else None
+    return bool(info and info["type"] == PRIVATE_DELIVERY_TYPE)
+
+
+def _canonical_private_url(secure_url: str) -> str:
+    """The URL stored in the database for a private file: the delivery URL without its
+    `s--signature--` part (which would grant permanent access), so it is useless outside the server."""
+    return _SIGNATURE_PART.sub("/", secure_url, count=1)
+
+
+async def upload_file_to_cloudinary(file_bytes: bytes, filename: str, target_folder: str = "ats_cv_library",
+                                    private: bool = False) -> str:
     try:
         random_suffix = os.urandom(4).hex()
         safe_filename = filename.split('.')[0][:30]
-        
-        result = cloudinary.uploader.upload(
-            file_bytes,
-            resource_type="auto", 
-            folder=target_folder,
-            public_id=f"{safe_filename}_{random_suffix}"
-        )
-        return result.get("secure_url")
+        options = {"resource_type": "auto", "folder": target_folder, "public_id": f"{safe_filename}_{random_suffix}"}
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ""
+        if ext in ("docx", "doc"):
+            # Word files are stored as "raw", whose public_id is the whole file name: keep the
+            # extension, otherwise the URL (and the downloaded file) has none.
+            options.update(resource_type="raw", public_id=f"{safe_filename}_{random_suffix}.{ext}")
+        if private:
+            options["type"] = PRIVATE_DELIVERY_TYPE
+
+        # The SDK call is blocking network I/O: run it in a worker thread, not in the event loop.
+        result = await run_in_threadpool(cloudinary.uploader.upload, file_bytes, **options)
+        return _canonical_private_url(result["secure_url"]) if private else result.get("secure_url")
     except Exception as e:
         logger.error(f"Lỗi khi upload lên Cloudinary: {e}")
         raise Exception("Không thể lưu trữ file vào Cloudinary lúc này")
-    
+
+
 async def delete_file_from_cloudinary(file_url: str) -> bool:
     try:
-        if "cloudinary.com" not in file_url:
-            return False
-            
-        # URL: .../<resource_type>/upload/[v123/]<public_id>[.<ext>]
+        # URL: .../<resource_type>/<upload|authenticated>/[s--sig--/][v123/]<public_id>[.<ext>]
         # destroy() needs the real resource type ("auto" is only valid for upload):
         # a PDF uploaded with "auto" is stored as "image", a DOCX as "raw".
-        path = urlparse(file_url).path
-        prefix, upload_part = path.split('/upload/', 1)
-        resource_type = prefix.rstrip('/').rsplit('/', 1)[-1] or "image"
-        path_parts = upload_part.split('/')
+        info = parse_cloudinary_url(file_url)
+        if not info:
+            return False
+        options = {"resource_type": info["resource_type"], "invalidate": True}
+        if info["type"] != "upload":
+            options["type"] = info["type"]
 
-        if path_parts[0].startswith('v') and path_parts[0][1:].isdigit():
-            path_parts = path_parts[1:]
-
-        file_path_with_ext = '/'.join(path_parts)
-        # Raw files keep their extension in the public_id.
-        public_id = file_path_with_ext if resource_type == "raw" else file_path_with_ext.rsplit('.', 1)[0]
-
-        result = cloudinary.uploader.destroy(public_id, resource_type=resource_type, invalidate=True)
+        result = await run_in_threadpool(cloudinary.uploader.destroy, info["public_id"], **options)
         if (result or {}).get("result") != "ok":
-            logger.warning(f"Cloudinary không xoá được file ({resource_type}): {result}")
+            logger.warning(f"Cloudinary không xoá được file ({info['resource_type']}): {result}")
             return False
         return True
     except Exception as e:
         logger.error(f"Lỗi khi xóa file Cloudinary: {e}")
         return False
+
+
+def private_download_url(file_url: str) -> str:
+    """Signed Cloudinary API URL for a private file, valid PRIVATE_URL_TTL_SECONDS (server use only)."""
+    import time
+    import cloudinary.utils
+
+    info = parse_cloudinary_url(file_url)
+    if not info or info["type"] != PRIVATE_DELIVERY_TYPE:
+        raise ValueError("not a private Cloudinary file")
+    return cloudinary.utils.private_download_url(
+        info["public_id"], None if info["resource_type"] == "raw" else info["format"],
+        resource_type=info["resource_type"], type=PRIVATE_DELIVERY_TYPE,
+        expires_at=int(time.time()) + PRIVATE_URL_TTL_SECONDS)
+
+
+async def fetch_private_file(file_url: str, max_bytes: int = 10 * 1024 * 1024) -> bytes:
+    """Download a private file through the Cloudinary API (the plain URL is refused)."""
+    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+        resp = await client.get(private_download_url(file_url))
+        resp.raise_for_status()
+        if len(resp.content) > max_bytes:
+            raise ValueError("file too large")
+        return resp.content
 
 def is_safe_url(url: str) -> bool:
     try:

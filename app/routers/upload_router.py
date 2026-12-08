@@ -17,8 +17,12 @@ async def upload_general_file(
     request: Request,
     response: Response,
     file: UploadFile = File(..., description="Ảnh (JPG, PNG, WEBP, GIF), PDF, DOC hoặc DOCX"),
+    private: bool = False,
     current_user = Depends(get_current_user)
 ):
+    """private=true (SEC-06) for documents with personal or business data, such as the KYC
+    licence: the file is stored as an authenticated asset and only opened through short-lived
+    links. Logos, avatars and gallery images stay public."""
     # SEC-07: reject early on the declared size, then read at most MAX_FILE_SIZE + 1 bytes
     # so an oversized body is never loaded into memory in full.
     if file.size is not None and file.size > MAX_FILE_SIZE:
@@ -34,7 +38,7 @@ async def upload_general_file(
 
     try:
         stem = (file.filename or "file").rsplit(".", 1)[0]
-        file_url = await upload_file_to_cloudinary(content, f"usr_{current_user.id}_{stem}{ext}")
+        file_url = await upload_file_to_cloudinary(content, f"usr_{current_user.id}_{stem}{ext}", private=private)
     except Exception:
         # SEC-11: log the cause, do not send it to the client.
         logger.exception("Upload to Cloudinary failed")

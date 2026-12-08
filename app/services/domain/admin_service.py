@@ -29,6 +29,7 @@ from app.core.html_sanitizer import sanitize_rich_html
 from app.services.storage_service import upload_file_to_cloudinary
 from app.services.domain.subscription_service import SubscriptionService, OWNER_COMPANY, OWNER_APPLICANT
 from app.services.nlp_engine import refresh_system_settings, initialize_skill_map
+from app.services import config_sync
 from app.services.email_service import send_ticket_reply_email
 from app.database.config import db_instance
 
@@ -386,6 +387,7 @@ class AdminService:
             await db_instance.redis.delete("system_settings")
             
         await refresh_system_settings()
+        await config_sync.bump(config_sync.SETTINGS)  # other workers reload too
         
         await log_action(
             actor_id=current_admin.id,
@@ -401,7 +403,8 @@ class AdminService:
     async def create_skill(payload, current_admin):
         record = payload.model_dump()
         _id = await SkillRepository.create(record)
-        await initialize_skill_map() 
+        await initialize_skill_map()
+        await config_sync.bump(config_sync.SKILLS)
         
         await log_action(
             actor_id=current_admin.id,
@@ -424,7 +427,8 @@ class AdminService:
             return {"status": "success", "message": "Không có dữ liệu cập nhật"}
             
         await SkillRepository.update(skill_id, update_data)
-        await initialize_skill_map() 
+        await initialize_skill_map()
+        await config_sync.bump(config_sync.SKILLS)
         
         await log_action(
             actor_id=current_admin.id,
@@ -442,7 +446,8 @@ class AdminService:
         if deleted == 0:
             raise HTTPException(status_code=404, detail="Không tìm thấy kỹ năng")
             
-        await initialize_skill_map() 
+        await initialize_skill_map()
+        await config_sync.bump(config_sync.SKILLS)
         
         await log_action(
             actor_id=current_admin.id,

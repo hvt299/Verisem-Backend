@@ -105,8 +105,21 @@ and recomputes `companies.avg_rating` / `review_count` from it (other companies 
 seed counters were replaced by real counts (`scripts/recount_public_counters.py`: `num_applications`,
 `save_count`, `follower_count`); company and job view counters, one job's talent-discovery cache
 and one credit record changed through manual testing of P3 group 3. Benchmark jobs, CVs and applications are unchanged, so every result below
-is unchanged on it. It is the only snapshot kept in `backups/`; the older ones listed here are in
-the git history.
+is unchanged on it.
+
+Snapshot `backup_pre_reset_20261207_173242` (07/12/2026) is the same data after
+`scripts/privatize_existing_files.py --apply` (SEC-06) made the 53 CV files private on Cloudinary:
+only `cvs.file_url` and `applications.cv_snapshot.file_url` changed (`/upload/` -> `/authenticated/`),
+plus one `data_migrations` record. Scores and extracted CV data are unchanged, so every result below
+is unchanged on it.
+
+Snapshot `backup_pre_reset_20261207_235037` (07/12/2026) is the same data after
+`scripts/reextract_skills.py --apply` removed falsely matched skills (alias "ai" -> illustrator,
+"architect" -> kiến trúc sư, "model" -> người mẫu, ...) from `cvs.extracted_skills` and
+`applications.cv_snapshot.extracted_skills` of 29 CVs, dropped the alias "ai" of the skill
+illustrator and added the `config_versions` record. None of the removed skills is required by a
+benchmark job, so the stored scores and every result below are unchanged on it. It is the only
+snapshot kept in `backups/`; the older ones listed here are in the git history.
 
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,

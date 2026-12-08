@@ -1,0 +1,8 @@
+[
+  {
+    "_id": "auto_expire_jobs:2026-12-07T14:00:00+00:00",
+    "job": "auto_expire_jobs",
+    "created_at": "2026-12-07 14:00:00.048000",
+    "pid": 6200
+  }
+]

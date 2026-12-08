@@ -62,7 +62,7 @@ def test_migration_converts_string_deadlines_and_is_safe_to_rerun(db):
 
 
 def test_expiry_job_closes_migrated_seed_jobs(db):
-    from app.main import auto_expire_jobs
+    from app.scheduler import auto_expire_jobs
 
     now = datetime.now(timezone.utc)
     seeded_past = _seed(db, (now - timedelta(days=1)).isoformat())

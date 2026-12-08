@@ -186,22 +186,29 @@ class _Findings:
         self.risk = 0
         self.reasons: List[str] = []
         self.evidence: List[dict] = []
+        # Whole text of every piece with a strong signal, removed from the CV text before
+        # analysis (nlp_engine.remove_flagged_text); evidence keeps only 150 characters.
+        self.flagged: List[str] = []
 
-    def add(self, score: int, reasons: List[str], text: str, **where):
+    def add(self, score: int, reasons: List[str], text: str, flag_text: bool = True, **where):
         if score <= 0:
             return
         self.risk += score
         self.reasons.extend(reasons)
+        if flag_text and score >= STRONG:
+            self.flagged.append(text)
         if len(self.evidence) < MAX_EVIDENCE:
             self.evidence.append({**where, "text": text[:150], "score": score, "reasons": reasons})
 
     def check_text_rules(self, full_text: str, **where):
         snippet = _find_prompt_injection(full_text)
         if snippet:
-            self.add(STRONG, ["Prompt injection"], snippet, **where)
+            # the snippet is folded (no diacritics); flag the original lines instead
+            self.add(STRONG, ["Prompt injection"], snippet, flag_text=False, **where)
+            self.flagged.extend(line for line in full_text.splitlines() if _find_prompt_injection(line))
         zw = _count_zero_width(full_text)
         if zw >= MIN_ZERO_WIDTH:
-            self.add(STRONG, ["Zero-width characters"], f"{zw} zero-width characters", **where)
+            self.add(STRONG, ["Zero-width characters"], f"{zw} zero-width characters", flag_text=False, **where)
 
     def result(self) -> Dict:
         risk = min(self.risk, 100)
@@ -211,6 +218,7 @@ class _Findings:
             "penalty": _risk_to_penalty(risk),
             "reasons": sorted(set(self.reasons)),
             "evidence": self.evidence,
+            "flagged_text": self.flagged,
         }
 
 

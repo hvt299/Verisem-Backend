@@ -15,7 +15,7 @@ from tests.conftest import run
 # ---------- COR-16 ----------
 
 def test_cron_expires_overdue_subscriptions_only(db):
-    from app.main import auto_downgrade_subscriptions
+    from app.scheduler import auto_downgrade_subscriptions
 
     now = datetime.now(timezone.utc)
     overdue, current, open_ended, replaced = ObjectId(), ObjectId(), ObjectId(), ObjectId()

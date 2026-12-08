@@ -27,7 +27,8 @@
     "email_verified_at": "2026-10-20 19:32:39.441000",
     "is_active": true,
     "created_at": "2026-08-21 19:32:39.441000",
-    "updated_at": "2026-10-20 19:32:39.441000"
+    "updated_at": "2026-10-20 19:32:39.441000",
+    "token_version": 1
   },
   {
     "_id": "6ad7c1d7d2623ce816f48937",
@@ -7526,7 +7527,7 @@
     "is_active": true,
     "created_at": "2026-09-21 09:39:33.899000",
     "updated_at": "2026-10-21 09:39:33.899000",
-    "token_version": 1
+    "token_version": 2
   },
   {
     "_id": "6ad888569c14d537c74aa994",

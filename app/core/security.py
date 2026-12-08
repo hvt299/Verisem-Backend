@@ -46,7 +46,8 @@ def get_password_hash(password: str):
 TOKEN_ACCESS = "access"
 TOKEN_EMAIL_VERIFY = "email_verify"
 TOKEN_INVITE = "invite"
-_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE)
+TOKEN_FILE = "file"  # SEC-06: short-lived link to a private file (app/core/file_links.py)
+_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE, TOKEN_FILE)
 
 
 def _signing_key(purpose: str) -> bytes:
@@ -61,11 +62,11 @@ def encode_token(purpose: str, claims: dict, expires_delta: timedelta) -> str:
     return jwt.encode(payload, _signing_key(purpose), algorithm=ALGORITHM)
 
 
-def decode_token(token: str, purpose: str) -> dict:
-    """Verify signature, expiry, audience and type. Raises jwt.PyJWTError on any mismatch."""
+def decode_token(token: str, purpose: str, verify_exp: bool = True) -> dict:
+    """Verify signature, expiry (unless verify_exp=False), audience and type. Raises jwt.PyJWTError on any mismatch."""
     payload = jwt.decode(
         token, _signing_key(purpose), algorithms=[ALGORITHM],
-        audience=f"verisem:{purpose}", options={"require": ["exp", "aud", "typ"]},
+        audience=f"verisem:{purpose}", options={"require": ["exp", "aud", "typ"], "verify_exp": verify_exp},
     )
     if payload.get("typ") != purpose:
         raise jwt.InvalidTokenError("Wrong token type")

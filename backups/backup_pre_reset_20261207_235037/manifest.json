@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-06T16:28:21.061546+00:00",
+  "created_at": "2026-12-07T16:50:37.773200+00:00",
   "database_name": "verisem",
   "collections": {
     "administrative_units": {
@@ -15,7 +15,7 @@
     "applications": {
       "count": 53,
       "file": "applications.json",
-      "size_bytes": 247064
+      "size_bytes": 246545
     },
     "audit_logs": {
       "count": 9,
@@ -42,6 +42,11 @@
       "file": "company_reviews.json",
       "size_bytes": 7391
     },
+    "config_versions": {
+      "count": 1,
+      "file": "config_versions.json",
+      "size_bytes": 55
+    },
     "cover_letters": {
       "count": 50,
       "file": "cover_letters.json",
@@ -55,7 +60,12 @@
     "cvs": {
       "count": 53,
       "file": "cvs.json",
-      "size_bytes": 1948732
+      "size_bytes": 1948214
+    },
+    "data_migrations": {
+      "count": 2,
+      "file": "data_migrations.json",
+      "size_bytes": 249
     },
     "jobs": {
       "count": 211,
@@ -78,9 +88,9 @@
       "size_bytes": 157296
     },
     "quota_transactions": {
-      "count": 859,
+      "count": 860,
       "file": "quota_transactions.json",
-      "size_bytes": 431675
+      "size_bytes": 432197
     },
     "saved_companies": {
       "count": 0,
@@ -92,10 +102,15 @@
       "file": "saved_jobs.json",
       "size_bytes": 2
     },
+    "scheduler_runs": {
+      "count": 1,
+      "file": "scheduler_runs.json",
+      "size_bytes": 170
+    },
     "skills": {
       "count": 2521,
       "file": "skills.json",
-      "size_bytes": 632117
+      "size_bytes": 632104
     },
     "subscription_plans": {
       "count": 22,
@@ -125,7 +140,7 @@
     "users": {
       "count": 551,
       "file": "users.json",
-      "size_bytes": 346318
+      "size_bytes": 346343
     }
   }
 }

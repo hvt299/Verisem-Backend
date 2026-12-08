@@ -1,4 +1,5 @@
 import logging
+from fastapi.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Body, Request, Response, BackgroundTasks
 from bson import ObjectId
@@ -109,7 +110,7 @@ async def upload_cv_to_pool(
                 "is_existing": True
             }
         
-    file_url = await upload_file_to_cloudinary(content, file.filename)
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     
     pool_record = {
         "filename": file.filename,
@@ -226,7 +227,7 @@ def _same_person(cv_id: str, cv_record: dict) -> list:
 
 async def _score_and_create_application(cv_id, cv_record, jd_data, job_id, current_user, cover_letter_id):
     jd_search_text = jd_data.get("jd_search_text", "")
-    scoring_result, top_sentences = AIScoringService.prepare_and_score_cv(cv_record, jd_data, jd_search_text)
+    scoring_result, top_sentences = await run_in_threadpool(AIScoringService.prepare_and_score_cv, cv_record, jd_data, jd_search_text)
 
     cv_snapshot = {
         "cv_document_id": cv_id,
@@ -341,7 +342,7 @@ async def _map_batch(cv_ids, job_id, jd_data, current_user, scopes, progress):
 
             jd_search_text = jd_data.get("jd_search_text", "")
             
-            scoring_result, top_sentences = AIScoringService.prepare_and_score_cv(cv_record, jd_data, jd_search_text)
+            scoring_result, top_sentences = await run_in_threadpool(AIScoringService.prepare_and_score_cv, cv_record, jd_data, jd_search_text)
 
             cv_snapshot = {
                 "cv_document_id": cv_id,
@@ -594,7 +595,7 @@ async def upload_cover_letter_for_candidate(
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="Dung lượng file vượt quá 5MB.")
         
-    file_url = await upload_file_to_cloudinary(content, file.filename)
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     
     cl_doc = {
         "display_name": f"Thư giới thiệu tải lên bởi HR - {file.filename}",

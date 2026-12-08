@@ -8,6 +8,7 @@ again; a changed JD (updated_at) invalidates the cache.
 Privacy: results never carry e-mail or phone. The contact of a saved candidate is shown only once
 they applied to one of the company's jobs.
 """
+from fastapi.concurrency import run_in_threadpool
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -64,7 +65,8 @@ async def scan(job: dict) -> dict:
         cv = candidate.get("cv_data") or {}
         if uid not in names:
             continue  # deleted / locked account
-        scoring, _ = AIScoringService.prepare_and_score_cv(
+        scoring, _ = await run_in_threadpool(
+            AIScoringService.prepare_and_score_cv,
             {"raw_text": cv.get("raw_text", ""), "cv_vector_ref": cv.get("cv_vector_ref", []),
              "candidate_info": cv.get("candidate_info", {}), "extracted_skills": cv.get("extracted_skills", [])},
             job, job.get("jd_search_text", ""))

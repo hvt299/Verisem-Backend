@@ -1,4 +1,5 @@
 import asyncio
+from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Request, Form, Response
 
 from pydantic import BaseModel, Field
@@ -22,7 +23,7 @@ from app.repositories.audit_repository import AuditRepository
 
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
-from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv
+from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv, remove_flagged_text
 from app.services.vector_engine import compress_cv_data, get_cv_embeddings, get_top_contributing_sentences
 from app.services.document_forensics import detect_hidden_text
 from app.services.ai_scoring_service import build_scoring_input, AIScoringService
@@ -286,8 +287,10 @@ async def upload_cv_to_library(
     if file.filename.lower().endswith((".pdf", ".docx")):
         fraud_result = await asyncio.to_thread(detect_hidden_text, content, file.filename)  # CPU-bound (renders pages)
         
-    cv_data = await analyze_cv_text(raw_text)
-    compressed_text = compress_cv_data(raw_text, cv_data, cv_data.get("skills", []))
+    # What forensics flagged (hidden text, prompt injection) adds no skill and is not embedded.
+    analysis_text = remove_flagged_text(raw_text, fraud_result)
+    cv_data = await analyze_cv_text(analysis_text)
+    compressed_text = compress_cv_data(analysis_text, cv_data, cv_data.get("skills", []))
     cv_vector = await get_cv_embeddings(compressed_text)
 
     # BUG-39: re-check the quota (another upload may have finished meanwhile) BEFORE the file
@@ -299,7 +302,7 @@ async def upload_cv_to_library(
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV. Vui lòng xóa bớt hoặc nâng cấp gói cước."
         )
 
-    file_url = await upload_file_to_cloudinary(content, file.filename)
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     cv_doc = _library_cv_doc(display_name, existing_cvs == 0, file.filename, file_url, raw_text,
                              cv_data, fraud_result, cv_vector, current_applicant)
     try:
@@ -435,7 +438,7 @@ async def apply_to_job(
             raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
 
     cv_data_for_scoring = _prepare_cv_for_scoring(cv_doc, job)
-    scoring_result = score_cv(cv_data_for_scoring, job)
+    scoring_result = await run_in_threadpool(score_cv, cv_data_for_scoring, job)
 
     cv_snapshot = {
         "cv_document_id": str(cv_doc.get("id")),
@@ -585,7 +588,7 @@ async def self_score_cv(
             raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
 
     cv_data_for_scoring = _prepare_cv_for_scoring(cv_doc, job)
-    scoring_result = score_cv(cv_data_for_scoring, job)
+    scoring_result = await run_in_threadpool(score_cv, cv_data_for_scoring, job)
 
     await log_action(
         actor_id=current_applicant.id,
@@ -767,7 +770,7 @@ async def upload_cover_letter(
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="Dung lượng file vượt quá 5MB.")
         
-    file_url = await upload_file_to_cloudinary(content, file.filename)
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     
     cl_doc = {
         "display_name": display_name,

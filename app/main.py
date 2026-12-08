@@ -15,88 +15,44 @@ from slowapi.errors import RateLimitExceeded
 from app.middleware.rate_limit import limiter, rate_limit_exceeded_handler
 from app.core.errors import unhandled_exception_handler
 
+import asyncio
 import logging
-from datetime import datetime, timezone
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 
 from app.database.config import connect_to_mongo, close_mongo_connection
 from app.routers import auth_router, cv_router, job_router, admin_router, applicant_router, company_router, company_review_router, system_router, interview_router, subscription_router
 from app.routers.upload_router import router as upload_router
+from app.routers.file_router import router as file_router
+from app.core.file_links import PrivateFileLinkMiddleware
 from app.services.nlp_engine import initialize_skill_map, refresh_system_settings
-from datetime import timedelta
-from app.repositories.job_repository import JobRepository
-from app.services.domain.subscription_service import SubscriptionService
-from app.repositories.audit_repository import AuditRepository
-from app.schemas.common_schema import JobStatus
+from app.services import config_sync
+from app import scheduler as cron
 
-logger = logging.getLogger("verisem_cron")
-scheduler = AsyncIOScheduler()
+logger = logging.getLogger("verisem")
 
-async def auto_expire_jobs():
-    try:
-        now = datetime.now(timezone.utc)
-        modified_count = await JobRepository.update_many(
-            {"status": JobStatus.OPEN.value, "deadline": {"$lt": now}},
-            {"status": JobStatus.EXPIRED.value, "updated_at": now}
-        )
-        if modified_count > 0:
-            logger.info(f"Cronjob Auto-Expire: Đã tự động đóng {modified_count} chiến dịch hết hạn.")
-    except Exception as e:
-        logger.error(f"Cronjob Lỗi auto_expire_jobs: {str(e)}")
-
-async def auto_expire_stale_applications():
-    # P3 (07/12): applications left "new"/"reviewing" 30 days after their job ended become "expired".
-    try:
-        from app.services.application_workflow import expire_stale_applications
-        count = await expire_stale_applications()
-        if count > 0:
-            logger.info(f"Cronjob Applications: {count} đơn chưa xử lý của tin đã đóng quá 30 ngày chuyển sang 'Hết hạn'.")
-    except Exception as e:
-        logger.error(f"Cronjob Lỗi auto_expire_stale_applications: {str(e)}")
-
-async def auto_downgrade_subscriptions():
-    # COR-16: billing v2 keeps plans in the subscriptions collection; the old version edited the
-    # v1 fields companies.subscription_tier / subscription_expires_at, which nothing reads any more.
-    # An owner without an active subscription falls back to the Free plan.
-    try:
-        modified_count = await SubscriptionService.expire_overdue_subscriptions()
-        if modified_count > 0:
-            logger.info(f"Cronjob Subscriptions: {modified_count} gói đã hết hạn, chủ sở hữu quay về gói Free.")
-    except Exception as e:
-        logger.error(f"Cronjob Lỗi auto_downgrade_subscriptions: {str(e)}")
-
-async def cleanup_audit_logs():
-    try:
-        now = datetime.now(timezone.utc)
-        ninety_days_ago = now - timedelta(days=90)
-        
-        deleted_count = await AuditRepository.delete_many({"created_at": {"$lt": ninety_days_ago}})
-        if deleted_count > 0:
-            logger.info(f"Cronjob Audit Logs: Đã xóa cứng {deleted_count} bản ghi cũ hơn 90 ngày.")
-    except Exception as e:
-        logger.error(f"Cronjob Lỗi cleanup_audit_logs: {str(e)}")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await refresh_system_settings()
     await initialize_skill_map()
-    
-    scheduler.add_job(auto_expire_jobs, CronTrigger(minute=0)) 
-    
-    scheduler.add_job(auto_downgrade_subscriptions, CronTrigger(hour=0, minute=0))
-    
-    scheduler.add_job(auto_expire_stale_applications, CronTrigger(hour=1, minute=0))
-    
-    scheduler.add_job(cleanup_audit_logs, CronTrigger(day_of_week='sun', hour=2, minute=0))
-    
-    scheduler.start()
-    logger.info("Background Schedulers (Cronjobs) đã khởi động toàn diện.")
-    
+    await config_sync.remember_current_versions()
+    # Several workers each keep a copy of the settings and the skill map: reload when another changes them.
+    watcher = asyncio.create_task(config_sync.watch_config_versions())
+
+    # P3 Group 2: the cron jobs normally run in their own process (python -m app.scheduler, started by
+    # scripts/start.sh or by Docker Compose). Only a single-process setup runs them here.
+    scheduler = None
+    if cron.scheduler_mode() == "embedded":
+        await cron.ensure_indexes()
+        scheduler = cron.build_scheduler()
+        scheduler.start()
+        logger.info("Cron jobs run inside the web process (SCHEDULER_MODE=embedded).")
+
     yield
-    
-    scheduler.shutdown()
+
+    watcher.cancel()
+    if scheduler:
+        scheduler.shutdown(wait=False)
     await close_mongo_connection()
 
 app = FastAPI(
@@ -110,6 +66,8 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)  # SEC-11
 app.add_middleware(SlowAPIMiddleware)
+# SEC-06: private file URLs in JSON responses become short-lived /api/v1/files/view links.
+app.add_middleware(PrivateFileLinkMiddleware)
 
 allowed_origins = [
     origin.strip()
@@ -133,6 +91,7 @@ app.include_router(applicant_router.router)
 app.include_router(company_router.router)
 app.include_router(company_review_router.router)
 app.include_router(upload_router)
+app.include_router(file_router)
 app.include_router(system_router.router)
 app.include_router(interview_router.router)
 app.include_router(subscription_router.router)
