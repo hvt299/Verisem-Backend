@@ -1,17 +1,20 @@
 import os
-from typing import Optional
+from typing import List, Optional
 import re
 from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from app.middleware.rate_limit import limiter, user_key
+from app.middleware.rate_limit import limiter, user_key, client_ip
 from app.schemas.common_schema import UserRole
 from app.schemas.user_schema import UserCreate
 from app.schemas.auth_schema import UserLogin, Token
 from app.schemas.shared_schema import LocationDetail
-from app.core.security import CurrentUser, get_current_user
+from app.core.security import (
+    CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, ACCESS_TOKEN_EXPIRE_MINUTES,
+)
 from app.services.domain.auth_service import AuthService
+from app.services.industry_codes import check_company_industries, check_industry
 
 # ---------------------------------------------------------------------
 # Helper & DTOs
@@ -31,12 +34,21 @@ class RegisterRequest(UserCreate):
         default=None,
         description="Mã số thuế, bắt buộc nếu role=hr_owner"
     )
-    industry: Optional[str] = Field(default=None)
+    industry: Optional[str] = Field(default=None, description="Cũ: một mã ngành. Dùng `industries`.")
+    industries: Optional[List[str]] = Field(default=None, description="Mã ngành của công ty (tối đa 3), phần tử đầu là ngành chính.")
     size: Optional[str] = Field(default=None)
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
     cf_turnstile_response: Optional[str] = Field(default=None, description="Token xác minh Cloudflare Turnstile")
+
+    @field_validator("industries")
+    def validate_industries(cls, v):
+        return check_company_industries(v)
+
+    @field_validator("industry")
+    def validate_industry(cls, v):
+        return check_industry(v)
 
 class ExternalCVLinkDTO(BaseModel):
     provider: str
@@ -92,11 +104,20 @@ class SocialAuthRequest(BaseModel):
         default=None, description="Bắt buộc nếu role=hr_owner và là user mới qua Google/LinkedIn."
     )
     tax_code: Optional[str] = Field(default=None)
-    industry: Optional[str] = Field(default=None)
+    industry: Optional[str] = Field(default=None, description="Cũ: một mã ngành. Dùng `industries`.")
+    industries: Optional[List[str]] = Field(default=None, description="Mã ngành của công ty (tối đa 3), phần tử đầu là ngành chính.")
     size: Optional[str] = Field(default=None)
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+
+    @field_validator("industries")
+    def validate_industries(cls, v):
+        return check_company_industries(v)
+
+    @field_validator("industry")
+    def validate_industry(cls, v):
+        return check_industry(v)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
@@ -118,24 +139,32 @@ async def verify_email(request: Request, response: Response, token: str, backgro
 # ĐĂNG NHẬP & QUÊN MẬT KHẨU
 # =====================================================================
 
-@router.post("/login", response_model=Token)
-@limiter.limit("20/minute")
-async def login_for_access_token(request: Request, response: Response, user_credentials: UserLogin = Body(...)):
-    result = await AuthService.login(user_credentials)
+def set_auth_cookie(response: Response, token: str) -> None:
     is_secure = os.getenv("ENVIRONMENT", "development").lower() == "production"
     response.set_cookie(
         key="token",
-        value=result["access_token"],
+        value=token,
         httponly=True,
         secure=is_secure,
         samesite="lax",
-        max_age=86400 * 30,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # same lifetime as the JWT inside
         path="/"
     )
+
+@router.post("/login", response_model=Token)
+@limiter.limit("20/minute")
+async def login_for_access_token(request: Request, response: Response, user_credentials: UserLogin = Body(...)):
+    result = await AuthService.login(user_credentials, client_ip=client_ip(request))
+    set_auth_cookie(response, result["access_token"])
     return result
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(request: Request, response: Response):
+    # SEC-08: a valid token is revoked server-side (all sessions of the user end), so a
+    # copied token stops working too. Logging out never fails, even with a bad token.
+    current_user = await get_current_user_optional(request, None)
+    if current_user:
+        await revoke_user_tokens(current_user.id)
     response.delete_cookie(key="token", path="/")
     return {"message": "Đăng xuất thành công"}
 
@@ -160,16 +189,7 @@ async def google_login(request: Request, response: Response, background_tasks: B
     if result.get("action") == "require_role":
         return JSONResponse(status_code=202, content=result)
     if "access_token" in result:
-        is_secure = os.getenv("ENVIRONMENT", "development").lower() == "production"
-        response.set_cookie(
-            key="token",
-            value=result["access_token"],
-            httponly=True,
-            secure=is_secure,
-            samesite="lax",
-            max_age=86400 * 30,
-            path="/"
-        )
+        set_auth_cookie(response, result["access_token"])
     return result
 
 @router.post("/linkedin")
@@ -179,16 +199,7 @@ async def linkedin_login(request: Request, response: Response, background_tasks:
     if result.get("action") == "require_role":
         return JSONResponse(status_code=202, content=result)
     if "access_token" in result:
-        is_secure = os.getenv("ENVIRONMENT", "development").lower() == "production"
-        response.set_cookie(
-            key="token",
-            value=result["access_token"],
-            httponly=True,
-            secure=is_secure,
-            samesite="lax",
-            max_age=86400 * 30,
-            path="/"
-        )
+        set_auth_cookie(response, result["access_token"])
     return result
 
 # =====================================================================
@@ -206,7 +217,9 @@ async def update_profile(profile_data: ProfileUpdate, current_user: CurrentUser 
 @router.patch("/change-password")
 @limiter.limit("5/hour", key_func=user_key)
 async def change_password(request: Request, response: Response, password_data: PasswordChange, current_user: CurrentUser = Depends(get_current_user)):
-    return await AuthService.change_password(current_user.id, password_data)
+    result = await AuthService.change_password(current_user.id, password_data)
+    set_auth_cookie(response, result["access_token"])
+    return result
 
 @router.get("/me")
 async def get_current_user_profile(current_user: CurrentUser = Depends(get_current_user)):

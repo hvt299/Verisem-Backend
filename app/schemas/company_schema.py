@@ -22,7 +22,8 @@ class CompanyCreate(BaseModel):
             return ["other"]
         if len(v) > 3:
             raise ValueError("Chỉ được chọn tối đa 3 ngành nghề cho một công ty.")
-        return v
+        from app.services.industry_codes import check_company_industries
+        return check_company_industries(v)
     website: Optional[str] = None
     
     location: Optional[LocationDetail] = None 
@@ -56,20 +57,24 @@ class CompanyVerifyAction(BaseModel):
         return v
 
 class DepartmentCreate(BaseModel):
-    company_id: str
-    name: str = Field(..., example="Phòng Backend")
-    description: Optional[str] = None
-    head_user_id: Optional[str] = Field(default=None, description="Trưởng phòng")
+    """P3 group 3: departments are an organisational label only (decided 05/12); access still
+    follows job assignment. The company comes from the session, not from the payload."""
+    name: str = Field(..., min_length=1, max_length=100, example="Phòng Backend")
+    description: Optional[str] = Field(default=None, max_length=500)
 
 class DepartmentUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    head_user_id: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=500)
 
-class DepartmentResponse(DepartmentCreate):
+class DepartmentResponse(BaseModel):
     id: str
-    created_at: datetime
-    updated_at: datetime
+    company_id: str
+    name: str
+    description: Optional[str] = None
+    member_count: int = 0
+    job_count: int = 0
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
 class CompanyResponse(CompanyCreate):
     id: str
@@ -99,5 +104,4 @@ class InviteMemberPayload(BaseModel):
     department_roles: List[str] = Field(default=["viewer"], description="Quyền hạn: 'interviewer', 'recruiter', 'viewer'")
 
 class AssignMemberPayload(BaseModel):
-    department_id: Optional[str] = Field(default=None, description="ID phòng ban (Truyền None nếu muốn gỡ nhân sự khỏi phòng)")
-    department_roles: List[str] = Field(default=["viewer"], description="Quyền hạn: 'interviewer', 'recruiter', 'viewer'")
+    department_id: Optional[str] = Field(default=None, description="ID phòng ban (None để gỡ nhân sự khỏi phòng)")

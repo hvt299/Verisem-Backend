@@ -50,22 +50,18 @@ class ApplicationCreate(BaseModel):
     )
 
 class InterviewSchedule(BaseModel):
-    interview_time: str = Field(
-        ...,
-        description="Thời gian phỏng vấn (VD: 14:00 - 20/10/2026)"
-    )
-    location: str = Field(
-        ...,
-        description="Địa điểm hoặc hình thức phỏng vấn (VD: Tầng 3, Tòa nhà X / Online)"
-    )
-    meeting_link: Optional[str] = Field(
-        default=None,
-        description="Link Google Meet / Zoom"
-    )
-    message: Optional[str] = Field(
-        default=None,
-        description="Lời nhắn thêm từ HR"
-    )
+    """One interview round, stored in the `interviews` collection (P3 group 3).
+
+    It replaces the free-text `interview_time` that was pushed into the application.
+    A time without a zone is read as Vietnam time."""
+    round_name: Optional[str] = Field(default=None, max_length=100, description="VD: Vòng 1 - Kỹ thuật")
+    scheduled_time: datetime = Field(..., description="Thời gian bắt đầu phỏng vấn")
+    duration_minutes: int = Field(default=60, ge=15, le=480)
+    location: Optional[str] = Field(default=None, max_length=300,
+                                    description="Địa điểm hoặc hình thức phỏng vấn (VD: Tầng 3, Tòa nhà X / Online)")
+    meeting_link: Optional[str] = Field(default=None, max_length=500, description="Link Google Meet / Zoom")
+    message: Optional[str] = Field(default=None, max_length=2000, description="Lời nhắn thêm từ HR")
+    interviewers: List[str] = Field(default_factory=list, description="ID HR trong hội đồng; trống thì là người tạo")
 
 class StatusChangeEntry(BaseModel):
     from_status: ApplicationStatus

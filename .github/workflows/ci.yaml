@@ -11,6 +11,32 @@ on:
       - dev
 
 jobs:
+  pytest:
+    # Unit and integration tests (P2-3). Isolated by tests/conftest.py: in-memory MongoDB
+    # (mongomock), no Redis, no .env, every call to Gemini / embedding / QStash monkeypatched.
+    # The Chapter 4 experiment tests run on the snapshot committed in backups/; the forensics
+    # experiment needs the 50 benchmark PDFs (../cv-pdf) and is skipped here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"  # same as the Dockerfile
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest
+        run: python -B -m pytest -p no:cacheprovider -q
+
   build-and-test:
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +54,7 @@ jobs:
           tags: verisem-backend:test
 
   deploy-to-render:
-    needs: build-and-test
+    needs: [pytest, build-and-test]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
 

@@ -5,11 +5,14 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
+import logging
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017/verisem")
 
@@ -60,7 +63,9 @@ MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "verisem")
 
 async def connect_to_mongo():
     try:
-        db_instance.client = AsyncIOMotorClient(MONGO_URL)
+        # tz_aware: BSON dates are UTC; read them back as UTC-aware datetimes so the API sends
+        # "...+00:00" and browsers do not read the time as local (P3-1d).
+        db_instance.client = AsyncIOMotorClient(MONGO_URL, tz_aware=True)
         db_instance.db = db_instance.client.get_default_database(MONGO_DB_NAME)
         
         await db_instance.db[Collections.AUDIT_LOGS].create_index(
@@ -89,19 +94,19 @@ async def connect_to_mongo():
         REDIS_URL = os.getenv("REDIS_URL", "")
         if REDIS_URL.startswith(("redis://", "rediss://", "unix://")):
             db_instance.redis = aioredis.from_url(REDIS_URL, decode_responses=True)
-            print("Đã kết nối thành công với MongoDB và Redis Cache!")
+            logger.info("Connected to MongoDB and Redis")
         else:
             db_instance.redis = None
-            print("Đã kết nối MongoDB! (Bỏ qua Redis Cache do REDIS_URL đang dùng RAM ảo)")
-    except Exception as e:
-        print(f"Lỗi kết nối DB/Redis: {e}")
+            logger.info("Connected to MongoDB; Redis cache disabled (REDIS_URL is not a redis:// URL)")
+    except Exception:
+        logger.exception("Could not connect to MongoDB/Redis")
 
 async def close_mongo_connection():
     if db_instance.client is not None:
         db_instance.client.close()
     if db_instance.redis is not None:
         await db_instance.redis.close()
-    print("Đã ngắt kết nối DB & Redis!")
+    logger.info("Disconnected from MongoDB and Redis")
 
 def get_db():
     return db_instance.db

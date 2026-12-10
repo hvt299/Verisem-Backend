@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
 
 sys.stdout.reconfigure(encoding='utf-8')
-load_dotenv(r"D:\Verisem\Verisem-Backend\.env")
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 from scripts.seed_initial_master_data import seed_all_initial_data
 from app.database.config import connect_to_mongo, close_mongo_connection, db_instance, Collections

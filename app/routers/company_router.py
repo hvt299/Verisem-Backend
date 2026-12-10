@@ -3,10 +3,11 @@ from typing import List, Optional, Dict, Any
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body, Query
 from datetime import datetime, timedelta, timezone
-import jwt
 
-from app.core.security import CurrentUser, require_hr, JWT_SECRET, ALGORITHM
-from app.schemas.common_schema import CompanyStatus, UserRole
+from app.core.security import CurrentUser, require_hr, encode_token, TOKEN_INVITE
+from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
+from app.services.audit_service import log_action
+from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
 from app.services.email_service import send_hr_invite_email
@@ -201,6 +202,7 @@ async def update_company_settings(
     # Xử lý đa ngành nghề (tối đa 3)
     if "industries" in payload and isinstance(payload["industries"], list):
         update_data["industries"] = payload["industries"][:3]
+        ensure_valid_industries(update_data["industries"], field="industries")
 
     # Xử lý các trường mảng và object mới
     if "gallery_urls" in payload and isinstance(payload["gallery_urls"], list):
@@ -221,7 +223,13 @@ async def update_company_settings(
     tax_code_changed = "tax_code" in update_data and update_data["tax_code"] != current_company.get("tax_code")
     license_changed = "license_file_url" in update_data and update_data["license_file_url"] != current_company.get("license_file_url")
 
-    if tax_code_changed or license_changed:
+    # BUG-25: the legal name is checked against the business registration during KYC, so a new
+    # name needs a new review too. The logo is branding only and does not.
+    name_changed = "name" in update_data and update_data["name"] != (current_company.get("name") or "").strip()
+    if name_changed and not update_data["name"]:
+        raise HTTPException(status_code=400, detail="Tên công ty không được để trống")
+
+    if tax_code_changed or license_changed or name_changed:
         update_data["status"] = CompanyStatus.PENDING_VERIFICATION.value
         
     await CompanyRepository.update(current_user.company_id, update_data)
@@ -262,16 +270,16 @@ async def invite_hr_member(
     if existing_user:
         raise HTTPException(status_code=400, detail="Email này đã có tài khoản trên hệ thống")
         
-    invite_token = jwt.encode(
+    invite_token = encode_token(
+        TOKEN_INVITE,
         {
-            "email": safe_email, 
-            "company_id": current_user.company_id, 
+            "email": safe_email,
+            "company_id": current_user.company_id,
             "role": UserRole.HR_MEMBER.value,
             "department_id": payload.department_id,
             "department_roles": payload.department_roles,
-            "exp": datetime.now(timezone.utc) + timedelta(days=7)
         },
-        JWT_SECRET, algorithm=ALGORITHM
+        timedelta(days=7),
     )
     
     send_hr_invite_email(
@@ -286,16 +294,25 @@ async def invite_hr_member(
 
 @router.get("/{company_id}/analytics")
 async def get_company_analytics(company_id: str, days: int = 30, current_user: CurrentUser = Depends(require_hr)):
-    if current_user.role not in [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value] or current_user.company_id != company_id:
+    # Company-wide analytics are for the HR Owner, like /jobs/dashboard/metrics?scope=company.
+    if current_user.role != UserRole.HR_OWNER.value or current_user.company_id != company_id:
         raise HTTPException(
             status_code=403, 
-            detail="Bạn không có quyền xem dữ liệu phân tích của công ty này"
+            detail="Chỉ HR Owner mới được xem phân tích toàn công ty"
         )
     
     result = await AnalyticsService.get_company_pro_analytics(company_id, days)
     
     result["status"] = "success"
     return result
+
+# Internal fields never sent by the public list: KYC document, owner, billing, admin notes.
+PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
+    "license_file_url", "kyc_documents", "kyc_submitted_at", "kyc_approved_at", "owner_user_id",
+    "credits_remaining", "current_plan_id", "current_period_start", "current_period_end",
+    "billing_migrated_at", "rejection_reason", "verified_by_admin_id",
+)}
+
 
 @router.get("/public/list")
 async def get_public_companies(
@@ -322,6 +339,7 @@ async def get_public_companies(
             pass
 
     db = db_instance.db
+    # Only verified companies are public (home-page "trusted by" strip, /companies, job filters).
     query = {"status": CompanyStatus.VERIFIED.value, "deleted_at": None}
     if q_str:
         query["$text"] = {"$search": q_str}
@@ -331,27 +349,26 @@ async def get_public_companies(
         limit_val = page_size_int or 20
         skip_val = (page_val - 1) * limit_val
         total = await db[Collections.COMPANIES].count_documents(query)
-        cursor = db[Collections.COMPANIES].find(query).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
         companies = await cursor.to_list(limit_val)
     else:
         page_val = None
         limit_val = 100
         total = None
-        cursor = db[Collections.COMPANIES].find(query).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).limit(100)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).limit(100)
         companies = await cursor.to_list(100)
     # Tính số lượng việc làm đang mở (active) của các công ty
     comp_ids = [str(c.get("id") or c.get("_id")) for c in companies if c.get("id") or c.get("_id")]
-    now_iso = datetime.now(timezone.utc).isoformat()
-    
+    now = datetime.now(timezone.utc)
+
     active_jobs_cursor = db[Collections.JOBS].find(
         {
             "company_id": {"$in": comp_ids},
             "status": "open",
             "deleted_at": None,
-            "$or": [
-                {"deadline": None},
-                {"deadline": {"$gte": now_iso}}
-            ]
+            # deadline is a BSON date (old seeded string deadlines: scripts/migrate_job_deadlines.py).
+            # The old query compared it with an ISO string, which never matches a date (P3-1d).
+            "$or": [{"deadline": None}, {"deadline": {"$gte": now}}],
         },
         {"company_id": 1}
     )
@@ -397,7 +414,8 @@ async def get_public_companies(
     return response_payload
 
 @router.get("/public/{company_id}", response_model=CompanyResponse)
-async def get_public_company_detail(company_id: str):
+async def get_public_company_detail(company_id: str, request: Request,
+                                    track: bool = Query(True, description="false: không tính lượt xem (trang job tải kèm công ty)")):
     try:
         obj_id = ObjectId(company_id)
     except Exception:
@@ -407,43 +425,70 @@ async def get_public_company_detail(company_id: str):
     if not company:
         raise HTTPException(status_code=404, detail="Không tìm thấy công ty hoặc công ty chưa được xác thực")
     
-    current_views = company.get("view_count", 0)
-    current_profile_views = company.get("profile_view_count", 0)
-    
-    await CompanyRepository.update_custom(
-        {"_id": obj_id},
-        {"$inc": {"view_count": 1, "profile_view_count": 1}}
-    )
-    
-    company["view_count"] = current_views + 1
-    company["profile_view_count"] = current_profile_views + 1
+    # P3 3.5: once per viewer per 6 hours, not by the company's own HR, and not when the job page
+    # loads the company card (track=false).
+    from app.services.view_counter import should_count
+    if track and should_count(request, "company", company["id"], company["id"]):
+        await CompanyRepository.update_custom({"_id": obj_id}, {"$inc": {"view_count": 1, "profile_view_count": 1}})
+        company["view_count"] = company.get("view_count", 0) + 1
+        company["profile_view_count"] = company.get("profile_view_count", 0) + 1
     
     if "current_plan_id" in company and company["current_plan_id"] is not None:
         company["current_plan_id"] = str(company["current_plan_id"])
     
     return company
 
+def _owner_only(current_user: CurrentUser, action: str):
+    if current_user.role != UserRole.HR_OWNER.value:
+        raise HTTPException(status_code=403, detail=f"Chỉ HR Owner mới được {action}")
+
+
+async def _company_department(dept_id: str, company_id: str) -> dict:
+    dept = await DepartmentRepository.get_by_id(dept_id) if ObjectId.is_valid(dept_id or "") else None
+    if not dept or dept.get("company_id") != company_id:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban hợp lệ")
+    return dept
+
+
+async def _ensure_unique_department_name(company_id: str, name: str, exclude_id: Optional[str] = None):
+    for d in await DepartmentRepository.get_by_company_id(company_id):
+        if str(d["_id"]) != exclude_id and (d.get("name") or "").strip().lower() == name.strip().lower():
+            raise HTTPException(status_code=409, detail="Công ty đã có phòng ban cùng tên")
+
+
 @router.post("/departments", response_model=DepartmentResponse, dependencies=[Depends(require_hr)])
 async def create_department(
-    payload: DepartmentCreate, 
+    payload: DepartmentCreate,
     current_user: CurrentUser = Depends(require_hr)
 ):
-    if current_user.role != UserRole.HR_OWNER.value:
-        raise HTTPException(status_code=403, detail="Chỉ HR Owner mới được tạo phòng ban")
-    
-    record = payload.model_dump()
-    record["company_id"] = current_user.company_id
-    record["created_at"] = datetime.now(timezone.utc)
-    record["updated_at"] = datetime.now(timezone.utc)
-    
-    _id = await DepartmentRepository.create(record)
-    record["id"] = _id
+    _owner_only(current_user, "tạo phòng ban")
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Tên phòng ban không được để trống")
+    await _ensure_unique_department_name(current_user.company_id, name)
+
+    now = datetime.now(timezone.utc)
+    record = {"name": name, "description": (payload.description or "").strip() or None,
+              "company_id": current_user.company_id, "created_at": now, "updated_at": now, "deleted_at": None}
+    record["id"] = await DepartmentRepository.create(dict(record))
     return record
 
 @router.get("/departments", response_model=List[DepartmentResponse], dependencies=[Depends(require_hr)])
 async def get_departments(current_user: CurrentUser = Depends(require_hr)):
+    """Every HR of the company may read the departments (labels shown on members and jobs)."""
+    from app.repositories.job_repository import JobRepository
     depts = await DepartmentRepository.get_by_company_id(current_user.company_id)
-    return depts
+    members = await UserRepository.find_many({"company_id": current_user.company_id, "department_id": {"$ne": None}},
+                                             projection={"department_id": 1}, limit=0)
+    jobs = await JobRepository.find_many({"company_id": current_user.company_id, "department_id": {"$ne": None}},
+                                         projection={"department_id": 1}, limit=0)
+    result = []
+    for d in depts:
+        did = str(d.pop("_id"))
+        result.append({**d, "id": did,
+                       "member_count": sum(1 for m in members if m.get("department_id") == did),
+                       "job_count": sum(1 for j in jobs if j.get("department_id") == did)})
+    return result
 
 @router.patch("/departments/{dept_id}", dependencies=[Depends(require_hr)])
 async def update_department(
@@ -451,38 +496,35 @@ async def update_department(
     payload: DepartmentUpdate,
     current_user: CurrentUser = Depends(require_hr)
 ):
-    if current_user.role != UserRole.HR_OWNER.value:
-        raise HTTPException(status_code=403, detail="Chỉ HR Owner mới được sửa thông tin phòng ban")
-    
-    dept = await DepartmentRepository.get_by_id(dept_id)
-    if not dept or dept.get("company_id") != current_user.company_id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban hợp lệ")
-        
+    _owner_only(current_user, "sửa thông tin phòng ban")
+    await _company_department(dept_id, current_user.company_id)
+
     update_data = payload.model_dump(exclude_unset=True)
+    if "name" in update_data:
+        update_data["name"] = (update_data["name"] or "").strip()
+        if not update_data["name"]:
+            raise HTTPException(status_code=422, detail="Tên phòng ban không được để trống")
+        await _ensure_unique_department_name(current_user.company_id, update_data["name"], exclude_id=dept_id)
     if not update_data:
         return {"status": "success", "message": "Không có dữ liệu mới để cập nhật"}
-        
+
     update_data["updated_at"] = datetime.now(timezone.utc)
     await DepartmentRepository.update(dept_id, update_data)
     return {"status": "success", "message": "Đã cập nhật thông tin phòng ban"}
 
 @router.delete("/departments/{dept_id}", dependencies=[Depends(require_hr)])
 async def delete_department(dept_id: str, current_user: CurrentUser = Depends(require_hr)):
-    if current_user.role != UserRole.HR_OWNER.value:
-        raise HTTPException(status_code=403, detail="Chỉ HR Owner mới được xóa phòng ban")
-    
-    dept = await DepartmentRepository.get_by_id(dept_id)
-    if not dept or dept.get("company_id") != current_user.company_id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban hợp lệ")
-        
+    from app.repositories.job_repository import JobRepository
+    _owner_only(current_user, "xóa phòng ban")
+    await _company_department(dept_id, current_user.company_id)
+
     await DepartmentRepository.delete(dept_id)
-    
-    await UserRepository.update_many(
-        {"department_id": dept_id},
-        {"department_id": None, "department_roles": []}
-    )
-    
-    return {"status": "success", "message": "Đã xóa phòng ban và gỡ phân bổ các nhân sự liên quan"}
+    await UserRepository.update_many({"company_id": current_user.company_id, "department_id": dept_id},
+                                     {"department_id": None})
+    await JobRepository.update_many({"company_id": current_user.company_id, "department_id": dept_id},
+                                    {"department_id": None})
+
+    return {"status": "success", "message": "Đã xóa phòng ban; nhân sự và chiến dịch của phòng chuyển về 'Chưa xếp phòng'"}
 
 @router.patch("/members/{user_id}/department", dependencies=[Depends(require_hr)])
 async def assign_member_to_department(
@@ -490,25 +532,21 @@ async def assign_member_to_department(
     payload: AssignMemberPayload,
     current_user: CurrentUser = Depends(require_hr)
 ):
-    if current_user.role != UserRole.HR_OWNER.value:
-        raise HTTPException(status_code=403, detail="Chỉ HR Owner mới được phân bổ nhân sự")
-    
+    _owner_only(current_user, "xếp nhân sự vào phòng ban")
+
     target_user = await UserRepository.get_by_id(user_id)
     if not target_user or target_user.get("company_id") != current_user.company_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân sự trong công ty")
 
     if payload.department_id:
-        dept = await DepartmentRepository.get_by_id(payload.department_id)
-        if not dept or dept.get("company_id") != current_user.company_id:
-            raise HTTPException(status_code=404, detail="Phòng ban không tồn tại hoặc không thuộc công ty này")
+        await _company_department(payload.department_id, current_user.company_id)
 
     await UserRepository.update(user_id, {
-        "department_id": payload.department_id,
-        "department_roles": payload.department_roles,
+        "department_id": payload.department_id or None,
         "updated_at": datetime.now(timezone.utc)
     })
 
-    return {"status": "success", "message": "Đã cập nhật phân bổ phòng ban cho nhân sự"}
+    return {"status": "success", "message": "Đã cập nhật phòng ban của nhân sự"}
 from pydantic import BaseModel
 
 class RoleUpdateRequest(BaseModel):
@@ -533,7 +571,13 @@ async def update_member_role(
     if payload.role not in [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]:
         raise HTTPException(status_code=400, detail="Vai trò không hợp lệ")
         
-    await UserRepository.update_by_query({"_id": ObjectId(user_id)}, {"$set": {"role": payload.role}})
+    await UserRepository.update(user_id, {"role": payload.role, "updated_at": datetime.now(timezone.utc)})
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role,
+        action=AuditAction.USER_ROLE_UPDATED.value, target_type="user", target_id=user_id,
+        note="HR Owner đổi vai trò thành viên",
+        before_state={"role": target_user.get("role")}, after_state={"role": payload.role}
+    )
     return {"status": "success", "message": "Đã cập nhật vai trò thành công"}
 
 @router.delete("/members/{user_id}")
@@ -551,8 +595,19 @@ async def remove_member(
     if not target_user or target_user.get("company_id") != current_user.company_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy thành viên trong công ty")
         
-    await UserRepository.update_by_query(
-        {"_id": ObjectId(user_id)}, 
-        {"$set": {"company_id": None, "role": UserRole.USER.value}}
+    # Detach from the company; the account stays usable as a regular (applicant) account (COR-07)
+    await UserRepository.update(user_id, {
+        "company_id": None,
+        "department_id": None,
+        "department_roles": [],
+        "role": UserRole.APPLICANT.value,
+        "updated_at": datetime.now(timezone.utc),
+    })
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role,
+        action=AuditAction.HR_MEMBER_REMOVED.value, target_type="user", target_id=user_id,
+        note="HR Owner xóa thành viên khỏi công ty",
+        before_state={"company_id": target_user.get("company_id"), "role": target_user.get("role")},
+        after_state={"company_id": None, "role": UserRole.APPLICANT.value}
     )
     return {"status": "success", "message": "Đã xóa thành viên khỏi công ty"}

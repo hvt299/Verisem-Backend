@@ -438,10 +438,8 @@ async def admin_list_cvs(
     cvs = await CVRepository.find_many({}, sort=[("created_at", -1)], limit=limit, include_deleted=True)
     return cvs
 
-@router.delete("/cvs/{cv_id}")
-async def admin_delete_cv(cv_id: str, current_admin: CurrentUser = Depends(require_admin)):
-    await CVRepository.delete(cv_id, hard_delete=True)
-    return {"status": "success", "message": "Đã xóa CV thành công"}
+# A second DELETE /cvs/{cv_id} used to be declared here. It was never reached (the route
+# above is registered first) and would have failed: CVRepository.delete has no hard_delete.
 
 from app.repositories.cover_letter_repository import CoverLetterRepository
 

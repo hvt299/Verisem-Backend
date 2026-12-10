@@ -1,10 +1,54 @@
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
-from app.database.config import get_db, Collections
+import logging
+
+from app.database.config import get_db, db_instance, Collections
 from app.repositories.base_repository import BaseRepository
+
+PUBLIC_LIST_CACHE_PREFIX = "cache:companies:public:list_v2"
+
+
+async def invalidate_public_company_cache():
+    """Drop the cached public company lists (GET /companies/public/list, 120 s TTL) so a company
+    that is no longer verified disappears at once from the home page and /companies."""
+    redis = db_instance.redis
+    if not redis:
+        return
+    try:
+        keys = [k async for k in redis.scan_iter(match=f"{PUBLIC_LIST_CACHE_PREFIX}*")]
+        if keys:
+            await redis.delete(*keys)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Không xoá được cache danh sách công ty: {e}")
+
 
 class CompanyRepository(BaseRepository):
     collection_name = Collections.COMPANIES
+
+    # Every write may change what the public list shows (status, name, logo...).
+    @classmethod
+    async def update(cls, *args, **kwargs) -> int:
+        n = await super().update(*args, **kwargs)
+        await invalidate_public_company_cache()
+        return n
+
+    @classmethod
+    async def update_custom(cls, *args, **kwargs) -> int:
+        n = await super().update_custom(*args, **kwargs)
+        await invalidate_public_company_cache()
+        return n
+
+    @classmethod
+    async def update_many(cls, *args, **kwargs) -> int:
+        n = await super().update_many(*args, **kwargs)
+        await invalidate_public_company_cache()
+        return n
+
+    @classmethod
+    async def delete_many(cls, query: dict) -> int:
+        n = await super().delete_many(query)
+        await invalidate_public_company_cache()
+        return n
 
     @classmethod
     async def find_all_sorted(cls, query: dict = {}, limit: int = 500, include_deleted: bool = False) -> List[Dict[str, Any]]:
@@ -30,6 +74,7 @@ class CompanyRepository(BaseRepository):
     @classmethod
     async def delete(cls, doc_id: str, extra_query: Optional[dict] = None, hard_delete: bool = False) -> int:
         deleted_count = await super().delete(doc_id, extra_query, hard_delete)
+        await invalidate_public_company_cache()
         
         if deleted_count > 0:
             db = get_db()

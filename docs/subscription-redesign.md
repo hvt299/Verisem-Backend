@@ -329,7 +329,7 @@ Viết script một lần chạy trong `scripts/`:
 
 ### Triển khai lên môi trường thật
 1. Deploy BE (app tự tạo index cho 3 collection mới khi khởi động).
-2. Chạy thử migration: `python -m scripts.migrate_billing_v2` và đọc kỹ phần tổng kết.
+2. Chạy thử migration: `python -m scripts.migrate_billing_v2` và đọc kỹ phần tổng kết. (Migration đã chạy xong trên DB; script đã gỡ khỏi repo ngày 02/12/2026, lấy lại từ lịch sử git nếu cần.)
 3. Chạy thật: `python -m scripts.migrate_billing_v2 --apply`. Script idempotent, chạy lại không bị ghi trùng.
 4. Deploy FE.
 

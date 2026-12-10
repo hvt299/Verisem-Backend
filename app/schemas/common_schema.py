@@ -79,11 +79,13 @@ class AuditAction(str, Enum):
     USER_SUSPENDED = "user_suspended"
     REPORT_RESOLVED = "report_resolved"
     REPORT_REJECTED = "report_rejected"
+    REVIEW_HIDDEN = "review_hidden"
     TICKET_STATUS_UPDATED = "ticket_status_updated"
     TICKET_REPLY_SENT = "ticket_reply_sent"
     BLOG_CREATED = "blog_created"
     BLOG_UPDATED = "blog_updated"
     BLOG_DELETED = "blog_deleted"
+    APPLICANT_SELF_SCORE = "applicant_self_score"
 
 class ReportStatus(str, Enum):
     PENDING = "pending"
@@ -95,6 +97,7 @@ class ReportTargetType(str, Enum):
     COMPANY = "company"
     USER = "user"
     SYSTEM = "system"
+    REVIEW = "review"
 
 class TicketStatus(str, Enum):
     OPEN = "open"

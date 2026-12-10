@@ -32,6 +32,7 @@ async def verify_turnstile(token: str):
         raise HTTPException(status_code=400, detail="Xác minh Cloudflare thất bại hoặc đã hết hạn. Vui lòng xác minh lại.")
     return True
 
+import logging
 import secrets
 import hashlib
 import time
@@ -56,8 +57,13 @@ from app.repositories.application_repository import ApplicationRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.services.audit_service import log_action
 from app.services.email_service import send_verification_email, send_reset_password_email
-from app.core.security import get_password_hash, verify_password, create_access_token, build_token_payload, JWT_SECRET, ALGORITHM
-from app.middleware.rate_limit import login_failure_throttle, forgot_password_throttle
+from app.core.security import (
+    get_password_hash, verify_password, create_access_token, build_token_payload,
+    encode_token, decode_token, revoke_user_tokens, TOKEN_EMAIL_VERIFY, TOKEN_INVITE,
+)
+from app.middleware.rate_limit import login_failure_throttle, login_failure_email_ceiling, forgot_password_throttle
+
+logger = logging.getLogger(__name__)
 
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
@@ -70,11 +76,18 @@ class AuthService:
         return f"https://ui-avatars.com/api/?name={encoded_name}&background=random&color=fff&size=200"
 
     @staticmethod
+    def _company_industries(req_data) -> list:
+        """`industries` (list, sent by the FE) wins; the legacy single `industry` is kept as a fallback."""
+        industries = [i for i in (getattr(req_data, 'industries', None) or []) if i]
+        legacy = getattr(req_data, 'industry', None)
+        return industries[:3] or ([legacy] if legacy else ["other"])
+
+    @staticmethod
     async def _create_company(req_data) -> str:
         company_doc = {
             "name": req_data.company_name,
             "tax_code": req_data.tax_code,
-            "industry": getattr(req_data, 'industry', None),
+            "industries": AuthService._company_industries(req_data),
             "size": getattr(req_data, 'size', None),
             "address": getattr(req_data, 'address', None),
             "website": getattr(req_data, 'website', None),
@@ -93,7 +106,7 @@ class AuthService:
 
         if payload.invite_token:
             try:
-                token_data = jwt.decode(payload.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                token_data = decode_token(payload.invite_token, TOKEN_INVITE)
                 if token_data.get("email") != payload.email:
                     raise HTTPException(status_code=400, detail="Email đăng ký không khớp email mời!")
                 if await UserRepository.get_by_email(payload.email):
@@ -145,25 +158,83 @@ class AuthService:
             await ApplicantProfileRepository.create(profile_data)
             await SubscriptionService.grant_free_credits(OWNER_APPLICANT, str(user_id))
 
-        verify_token = jwt.encode({"sub": str(user_id), "exp": datetime.now(timezone.utc) + timedelta(days=1)}, JWT_SECRET, algorithm=ALGORITHM)
+        verify_token = encode_token(TOKEN_EMAIL_VERIFY, {"sub": str(user_id)}, timedelta(days=1))
         send_verification_email(background_tasks, payload.email, payload.full_name, verify_token)
         return {"status": "success", "message": "Đăng ký thành công! Vui lòng kiểm tra email."}
 
     @staticmethod
-    async def login(credentials):
+    async def login(credentials, client_ip: str = ""):
         await verify_turnstile(credentials.cf_turnstile_response)
 
-        # Khóa theo email: chặn dò mật khẩu kể cả khi kẻ tấn công đổi IP liên tục
-        login_failure_throttle.ensure_allowed(credentials.email)
+        # SEC-15: per (email, IP) lockout plus a looser per-email ceiling (see rate_limit.py)
+        email_key = (credentials.email or "").strip().lower()
+        pair_key = f"{email_key}|{client_ip}"
+        login_failure_throttle.ensure_allowed(pair_key)
+        login_failure_email_ceiling.ensure_allowed(email_key)
 
         user = await UserRepository.get_by_email(credentials.email)
         if not user or not user.get("hashed_password") or not verify_password(credentials.password, user["hashed_password"]):
-            login_failure_throttle.hit(credentials.email)
+            login_failure_email_ceiling.hit(email_key)
+            login_failure_throttle.hit(pair_key)
             raise HTTPException(status_code=401, detail="Email hoặc mật khẩu sai")
-        login_failure_throttle.reset(credentials.email)
+        login_failure_throttle.reset(pair_key)
         if not user.get("is_verified", False):
             raise HTTPException(status_code=401, detail="Chưa kích hoạt email!")
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
+
+    @staticmethod
+    async def anonymize_applications(user_id: str):
+        """P3 group 3 (section 3.1): the applications of a deleted account kept the name, e-mail and
+        phone in cv_snapshot. Mask them, withdraw the open ones, and drop the person from every
+        company's talent pool (applicant_anonymized_at)."""
+        from app.schemas.common_schema import ApplicationStatus
+        now = utc_now()
+        masked = {"full_name": "Ứng viên đã xóa tài khoản"}
+        open_statuses = [ApplicationStatus.NEW.value, ApplicationStatus.REVIEWING.value,
+                         ApplicationStatus.INTERVIEW.value, ApplicationStatus.OFFERED.value]
+        for query in ({"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}):
+            apps = await ApplicationRepository.find_many(dict(query), projection={"status": 1}, limit=0)
+            for app in apps:
+                update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
+                                   "applicant_anonymized_at": now, "updated_at": now}}
+                if app.get("status") in open_statuses:
+                    update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
+                    update["$push"] = {"status_history": {"from_status": app.get("status"),
+                                                          "to_status": ApplicationStatus.WITHDRAWN.value,
+                                                          "changed_by_user_id": user_id, "changed_at": now,
+                                                          "reason": "account_deleted"}}
+                await ApplicationRepository.update_custom({"_id": ObjectId(app["id"])}, update)
+                if app.get("status") in open_statuses:
+                    from app.services.application_workflow import cancel_open_rounds
+                    await cancel_open_rounds(app["id"], "account_deleted")
+
+    @staticmethod
+    async def erase_applicant_files(user_id: str):
+        """Decided 06/12 (P3, question "how long may HR keep the CV file"): when an applicant deletes
+        the account, the files of their CVs and cover letters are deleted from storage at once, and
+        the text extracted from them (name, contact, raw text, vectors) is removed. Applications keep
+        their score and the masked candidate data, without the file. Re-scoring skips these CVs."""
+        from app.services.storage_service import delete_file_from_cloudinary
+        from app.repositories.cover_letter_repository import CoverLetterRepository
+        now = utc_now()
+        for repo, fields in ((CVRepository, ("file_url", "raw_text", "candidate_info", "cv_vector_ref", "extracted_skills",
+                                             "ai_mentor_reviews", "career_timeline")),
+                             (CoverLetterRepository, ("file_url", "raw_text", "content"))):
+            docs = await repo.find_many({"owner_user_id": user_id}, projection={"file_url": 1}, limit=0, include_deleted=True)
+            for doc in docs:
+                if doc.get("file_url"):
+                    try:
+                        await delete_file_from_cloudinary(doc["file_url"])
+                    except Exception:
+                        logger.exception("Could not delete file of %s %s", repo.collection_name, doc["id"])
+                await repo.update_custom({"_id": ObjectId(doc["id"])},
+                                         {"$set": {"erased_at": now, "deleted_at": now},
+                                          "$unset": {f: "" for f in fields}}, include_deleted=True)
+        from app.database.config import get_db, Collections
+        await get_db()[Collections.APPLICATIONS].update_many(
+            {"$or": [{"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}]},
+            {"$set": {"cv_snapshot.file_url": None, "cv_snapshot.file_erased_at": now},
+             "$unset": {"cv_snapshot.raw_text": ""}})
 
     @staticmethod
     async def anonymize(current_user):
@@ -178,11 +249,16 @@ class AuthService:
         anonymized_email = f"deleted_{int(time.time())}_{current_user.id}@anonymized.local"
         await UserRepository.update_custom(
             {"_id": ObjectId(current_user.id)},
-            {"$set": {"email": anonymized_email, "hashed_password": get_password_hash(secrets.token_urlsafe(32)), "full_name": "Người dùng đã xóa", "is_active": False, "deleted_at": utc_now()}, 
-             "$unset": {"phone": "", "bio": "", "github": "", "linkedin": "", "job_title_internal": ""}}
+            {"$set": {"email": anonymized_email, "hashed_password": get_password_hash(secrets.token_urlsafe(32)), "full_name": "Người dùng đã xóa", "is_active": False, "deleted_at": utc_now()},
+             "$unset": {"phone": "", "bio": "", "github": "", "linkedin": "", "job_title_internal": ""},
+             "$inc": {"token_version": 1}}
         )
         if user.get("role") == UserRole.APPLICANT.value:
             await ApplicantProfileRepository.update_custom({"user_id": current_user.id}, {"$set": {"deleted_at": utc_now()}, "$unset": {"phone": "", "address": ""}})
+            await AuthService.anonymize_applications(current_user.id)
+            await AuthService.erase_applicant_files(current_user.id)
+            from app.services.company_review_service import remove_reviews_of
+            await remove_reviews_of(current_user.id)
         await RefreshTokenRepository.delete_many({"user_id": current_user.id})
         await log_action(actor_id=current_user.id, actor_role=user.get("role"), action=AuditAction.USER_ANONYMIZED, target_type="user", target_id=current_user.id, note="Xóa ẩn danh")
         return {"status": "success", "message": "Xóa và ẩn danh thành công."}
@@ -190,9 +266,9 @@ class AuthService:
     @staticmethod
     async def verify(token: str, background_tasks: BackgroundTasks):
         try:
-            payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM])
+            payload = decode_token(token, TOKEN_EMAIL_VERIFY)
             user_id = payload.get("sub")
-            
+
             modified_count = await UserRepository.update(user_id, {"is_verified": True})
             if modified_count == 0:
                 raise HTTPException(status_code=400, detail="Tài khoản không tồn tại hoặc đã được xác thực.")
@@ -240,7 +316,8 @@ class AuthService:
         hashed_pw = get_password_hash(payload.new_password)
         await UserRepository.update_custom(
             {"_id": ObjectId(user.get("id"))},
-            {"$set": {"hashed_password": hashed_pw}, "$unset": {"reset_password_token": "", "reset_password_expires": ""}}
+            {"$set": {"hashed_password": hashed_pw}, "$unset": {"reset_password_token": "", "reset_password_expires": ""},
+             "$inc": {"token_version": 1}}  # SEC-08: sessions opened with the old password end
         )
         return {"message": "Mật khẩu đã được đặt lại thành công! Bạn có thể đăng nhập."}
 
@@ -254,7 +331,7 @@ class AuthService:
 
             if social_request.invite_token:
                 try:
-                    token_data = jwt.decode(social_request.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
                     if token_data.get("email") != email:
                         raise HTTPException(status_code=400, detail="Email tài khoản xã hội không khớp với email được mời!")
                     assigned_role = token_data.get("role", UserRole.HR_MEMBER.value)
@@ -306,7 +383,7 @@ class AuthService:
             update_fields = {}
             if social_request.invite_token:
                 try:
-                    token_data = jwt.decode(social_request.invite_token, JWT_SECRET, algorithms=[ALGORITHM])
+                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
                     if token_data.get("email") == email:
                         update_fields["role"] = token_data.get("role", UserRole.HR_MEMBER.value)
                         update_fields["company_id"] = token_data.get("company_id")
@@ -332,16 +409,42 @@ class AuthService:
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
 
     @staticmethod
+    async def _verify_google_access_token(access_token: str) -> dict:
+        """SEC-05: the token must have been issued to Verisem's own OAuth client (aud) and the
+        Google account's email must be verified. Returns the userinfo document."""
+        client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+        if not client_id:
+            raise HTTPException(status_code=503, detail="Đăng nhập Google chưa được cấu hình (GOOGLE_CLIENT_ID).")
+        if not access_token:
+            raise ValueError("Thiếu access_token")
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            info_res = await client.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": access_token})
+            if info_res.status_code != 200:
+                raise ValueError("Token không hợp lệ")
+            tokeninfo = info_res.json()
+            if client_id not in (tokeninfo.get("aud"), tokeninfo.get("azp")):
+                raise ValueError("Token không được cấp cho Verisem")
+
+            user_res = await client.get("https://www.googleapis.com/oauth2/v3/userinfo",
+                                        headers={"Authorization": f"Bearer {access_token}"})
+            if user_res.status_code != 200:
+                raise ValueError("Token không hợp lệ")
+            idinfo = user_res.json()
+
+        if tokeninfo.get("sub") and idinfo.get("sub") != tokeninfo.get("sub"):
+            raise ValueError("Token không khớp tài khoản")
+        if not idinfo.get("email") or str(idinfo.get("email_verified")).lower() != "true":
+            raise ValueError("Email Google chưa được xác minh")
+        return idinfo
+
+    @staticmethod
     async def google_login(social_request, background_tasks: BackgroundTasks):
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(f"https://www.googleapis.com/oauth2/v3/userinfo?access_token={social_request.access_token}")
-                if response.status_code != 200:
-                    raise ValueError("Token không hợp lệ")
-                idinfo = response.json()
-            return await AuthService._process_social_login(idinfo['email'], idinfo.get('name', 'Người dùng Google'), idinfo.get('picture', ''), social_request, background_tasks)
-        except ValueError:
+            idinfo = await AuthService._verify_google_access_token(social_request.access_token)
+        except (ValueError, httpx.RequestError):
             raise HTTPException(status_code=401, detail="Token từ Google không hợp lệ hoặc đã hết hạn")
+        return await AuthService._process_social_login(idinfo['email'], idinfo.get('name', 'Người dùng Google'), idinfo.get('picture', ''), social_request, background_tasks)
 
     @staticmethod
     async def _exchange_linkedin_code(code: str, redirect_uri: str) -> str:
@@ -378,10 +481,14 @@ class AuthService:
                 if res.status_code != 200:
                     raise ValueError("Token LinkedIn không hợp lệ")
                 idinfo = res.json()
-                
+            if not idinfo.get('email') or idinfo.get('email_verified') is False:
+                raise ValueError("Email LinkedIn chưa được xác minh")
+
             return await AuthService._process_social_login(idinfo.get('email'), idinfo.get('name', 'Người dùng LinkedIn'), idinfo.get('picture', ''), social_request, background_tasks)
-        except ValueError as e:
-            raise HTTPException(status_code=401, detail=str(e) or "Token từ LinkedIn không hợp lệ hoặc đã hết hạn")
+        except (ValueError, httpx.RequestError) as e:
+            # SEC-11: the message may carry LinkedIn's raw response; keep it in the log only.
+            logger.warning("LinkedIn login refused: %s", e)
+            raise HTTPException(status_code=401, detail="Token từ LinkedIn không hợp lệ hoặc đã hết hạn")
 
     @staticmethod
     async def get_profile(user_id: str):
@@ -407,6 +514,8 @@ class AuthService:
             "headline": profile.get("headline", ""),
             "expected_salary_min": profile.get("expected_salary_min"),
             "expected_salary_max": profile.get("expected_salary_max"),
+            # "Cho nhà tuyển dụng tìm thấy tôi" (talent discovery, P3 group 3); off unless turned on
+            "is_searchable": bool(profile.get("is_searchable", False)),
             "avatar_url": user.get("avatar_url", ""),
             "role": user.get("role"),
             "company_id": user.get("company_id"),
@@ -469,12 +578,18 @@ class AuthService:
             "hashed_password": get_password_hash(password_data.new_password),
             "updated_at": datetime.now(timezone.utc)
         })
-        return {"status": "success", "message": "Đổi mật khẩu thành công"}
+        # SEC-08: end every other session; the caller gets a fresh token for this one.
+        await revoke_user_tokens(user_id)
+        user = await UserRepository.get_by_id(user_id)
+        return {"status": "success", "message": "Đổi mật khẩu thành công",
+                "access_token": create_access_token(build_token_payload(user))}
 
     @staticmethod
     async def merge_ghost_profiles(user_id: str, email: str):
         try:
-            ghost_cvs = await CVRepository.find_all({"candidate_info.email": email, "owner_user_id": {"$ne": user_id}}, limit=None)
+            # find_many returns formatted documents ("id"); limit=0 = no limit. HR-sourced applications
+            # reference the CV through cv_snapshot.cv_document_id (cv_id only on applicant uploads).
+            ghost_cvs = await CVRepository.find_many({"candidate_info.email": email, "owner_user_id": {"$ne": user_id}}, limit=0)
             if not ghost_cvs:
                 return
 
@@ -482,10 +597,13 @@ class AuthService:
                 cv_id = str(cv.get("id"))
                 await CVRepository.update(cv_id, {"owner_user_id": user_id})
 
-                ghost_apps = await ApplicationRepository.find_all({"cv_id": cv_id, "source": ApplicationSource.HR_SOURCED.value}, limit=None)
+                ghost_apps = await ApplicationRepository.find_many(
+                    {"$or": [{"cv_id": cv_id}, {"cv_snapshot.cv_document_id": cv_id}],
+                     "source": ApplicationSource.HR_SOURCED.value}, limit=0)
                 for app in ghost_apps:
                     await ApplicationRepository.update(str(app.get("id")), {"applicant_user_id": user_id})
 
-            print(f"[Ghost Merge] Đã hòa mạng {len(ghost_cvs)} CV cho user {email}")
-        except Exception as e:
-            print(f"[Ghost Merge Error] Lỗi khi hòa mạng tài khoản cho {email}: {str(e)}")
+            # The user id identifies the account; the e-mail address stays out of the logs.
+            logger.info("Ghost merge: %d CV(s) attached to user %s", len(ghost_cvs), user_id)
+        except Exception:
+            logger.exception("Ghost merge failed for user %s", user_id)

@@ -2,11 +2,17 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from enum import Enum
 
-class CompanyReviewCreate(BaseModel):
-    company_id: str = Field(...)
-    is_anonymous: bool = Field(default=True)
+class CompanyReviewUpsert(BaseModel):
+    """A verified candidate's review of the recruitment experience (always shown anonymously)."""
     rating: int = Field(..., ge=1, le=5)
-    comment: Optional[str] = None
+    comment: Optional[str] = Field(None, max_length=2000)
+
+class CompanyReviewReply(BaseModel):
+    """The Owner's public reply; an empty content removes the reply."""
+    content: Optional[str] = Field(None, max_length=1000)
+
+class CompanyReviewHide(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=500)
 
 class SavedJobCreate(BaseModel):
     job_id: str = Field(...)

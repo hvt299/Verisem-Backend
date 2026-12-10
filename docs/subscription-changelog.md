@@ -218,7 +218,7 @@ Toàn bộ index được tạo tự động khi app khởi động (`connect_to
 1. Merge BE và FE.
 2. Deploy BE, sau đó **chạy migration ngay**:
    ```bash
-   python -m scripts.migrate_billing_v2           # chạy thử, không ghi gì
+   python -m scripts.migrate_billing_v2           # chạy thử, không ghi gì (đã chạy xong; script đã gỡ khỏi repo 02/12/2026, xem lịch sử git)
    python -m scripts.migrate_billing_v2 --apply   # ghi thật
    ```
    Script chuyển gói đang dùng và credit hiện có sang mô hình mới. Script idempotent, chạy lại không bị ghi trùng.
