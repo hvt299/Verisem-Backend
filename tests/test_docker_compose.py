@@ -58,6 +58,15 @@ def _backup(tmp_path):
     return folder, job_id
 
 
+def test_database_is_a_replica_set_so_transactions_work(compose):
+    """Found on 10/12: credit spending (self-score, AI Mentor, talent discovery) and the payment
+    webhook run in transactions, which a standalone mongod refuses."""
+    mongo = compose["services"]["mongo"]
+    assert "--replSet" in mongo["command"]
+    assert "rs.initiate" in " ".join(mongo["healthcheck"]["test"])
+    assert "isWritablePrimary" in " ".join(mongo["healthcheck"]["test"])
+
+
 def test_restore_rebuilds_object_ids_and_datetimes(tmp_path):
     from mongomock_motor import AsyncMongoMockClient
     from scripts import restore_backup

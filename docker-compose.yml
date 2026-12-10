@@ -48,17 +48,22 @@ services:
     <<: *backend
     command: ["python", "-m", "app.scheduler"]
 
+  # Single-node replica set: payments and credit spending use multi-document transactions,
+  # which a standalone mongod refuses. The healthcheck initiates the set on first start and
+  # reports healthy only once this node is primary.
   mongo:
     image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     volumes:
       - mongo-data:/data/db
     ports:
-      - "127.0.0.1:27017:27017"
+      - "127.0.0.1:27017:27017"         # from the host: mongodb://127.0.0.1:27017/?directConnection=true
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
+      start_period: 10s
     restart: unless-stopped
 
   redis:
