@@ -3,20 +3,31 @@ from typing import Optional, List
 from datetime import datetime
 from enum import Enum
 from app.schemas.common_schema import RecommendationEnum
+from app.schemas.application_schema import InterviewSchedule
 
 class InterviewStatus(str, Enum):
     SCHEDULED = "scheduled"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
-    RESCHEDULED = "rescheduled"
+    NO_SHOW = "no_show"
 
-class InterviewCreate(BaseModel):
+class InterviewCreate(InterviewSchedule):
+    """Another round for an application that is already at "interview" (P3 group 3)."""
     application_id: str = Field(...)
-    round_name: str = Field(..., description="VD: 'Technical Test', 'Culture Fit'")
-    scheduled_time: datetime = Field(..., description="Thời gian phỏng vấn (UTC)")
-    duration_minutes: int = Field(60)
-    meeting_url: Optional[str] = Field(None, description="Link Google Meet/Zoom")
-    interviewers: List[str] = Field(..., min_items=1, description="Danh sách ID của các HR tham gia phỏng vấn")
+    send_email: bool = Field(default=True)
+
+class InterviewUpdate(BaseModel):
+    """Reschedule a round still ahead, or record what happened to it."""
+    status: Optional[InterviewStatus] = None
+    round_name: Optional[str] = Field(default=None, max_length=100)
+    scheduled_time: Optional[datetime] = None
+    duration_minutes: Optional[int] = Field(default=None, ge=15, le=480)
+    location: Optional[str] = Field(default=None, max_length=300)
+    meeting_link: Optional[str] = Field(default=None, max_length=500)
+    message: Optional[str] = Field(default=None, max_length=2000)
+    interviewers: Optional[List[str]] = None
+    cancel_reason: Optional[str] = Field(default=None, max_length=500)
+    send_email: bool = Field(default=False)
 
 class InterviewFeedbackCreate(BaseModel):
     interview_id: str = Field(..., description="Feedback giờ đây gắn cứng vào từng vòng phỏng vấn (Interview), không phải Application")

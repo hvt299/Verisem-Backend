@@ -1,4 +1,5 @@
 import asyncio
+from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Request, Form, Response
 
 from pydantic import BaseModel, Field
@@ -10,7 +11,7 @@ from app.core.security import get_current_user, CurrentUser
 from app.database.config import Collections
 from app.repositories.applicant_profile_repository import ApplicantProfileRepository
 from app.schemas.common_schema import UserRole, JobStatus, ApplicationStatus, ApplicationSource, NotificationReadStatus, NotificationType, NotificationActorType, NotificationActionType, AuditAction
-from app.schemas.user_interaction_schema import SavedCompanyCreate, MatchingPreferencesCreate, MatchingPreferencesUpdate
+from app.schemas.user_interaction_schema import MatchingPreferencesCreate, MatchingPreferencesUpdate
 from app.repositories.job_repository import JobRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.cv_repository import CVRepository
@@ -22,12 +23,14 @@ from app.repositories.audit_repository import AuditRepository
 
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
-from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv
+from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv, remove_flagged_text
 from app.services.vector_engine import compress_cv_data, get_cv_embeddings, get_top_contributing_sentences
 from app.services.document_forensics import detect_hidden_text
-from app.services.ai_scoring_service import build_scoring_input
+from app.services.ai_scoring_service import build_scoring_input, AIScoringService
 from app.middleware.rate_limit import limiter, user_key
-from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url
+from app.middleware.subscription import get_action_cost
+from app.services import ai_mentor_service
+from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url, fetch_document_from_url, DocumentFetchError
 from typing import Optional
 
 router = APIRouter(prefix="/api/v1/apply", tags=["Applicant"])
@@ -43,6 +46,14 @@ async def require_applicant(current_user: CurrentUser = Depends(get_current_user
 
 def _prepare_cv_for_scoring(cv_doc: dict, job: dict) -> dict:
     return build_scoring_input(cv_doc, job.get("jd_search_text", ""))
+
+@router.get("/jobs/recommended")
+async def recommended_jobs(current_applicant: CurrentUser = Depends(require_applicant)):
+    """Open jobs ranked by the skills of the applicant's CVs (P3 3.5): the dashboard used to show
+    the newest jobs of the platform under "based on your skills"."""
+    from app.services.job_recommendation_service import recommend
+    return await recommend(current_applicant.id)
+
 
 @router.get("/jobs")
 async def list_open_jobs():
@@ -111,56 +122,40 @@ async def list_open_jobs():
 
 @router.get("/my-applications")
 async def my_applications(current_applicant: CurrentUser = Depends(require_applicant)):
-    pipeline = [
-        {"$match": {"applicant_user_id": current_applicant.id}},
-        {"$sort": {"applied_at": -1}},
-        {"$limit": 100},
-        {"$project": {
-            "ai_score": 0, 
-            "note": 0, 
-            "notes": 0 
-        }},
-        {
-            "$lookup": {
-                "from": Collections.JOBS,
-                "let": {"j_id": {"$toObjectId": "$job_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$j_id"]}}},
-                    {"$project": {"title": 1}}
-                ],
-                "as": "job_info"
-            }
-        },
-        {"$unwind": {"path": "$job_info", "preserveNullAndEmptyArrays": True}},
-        {
-            "$lookup": {
-                "from": Collections.COMPANIES,
-                "let": {"c_id": {"$toObjectId": "$company_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$c_id"]}}},
-                    {"$project": {"name": 1}}
-                ],
-                "as": "company_info"
-            }
-        },
-        {"$unwind": {"path": "$company_info", "preserveNullAndEmptyArrays": True}}
-    ]
-    
-    apps = await ApplicationRepository.aggregate_applications(pipeline)
-    
-    result = []
+    """The applicant's applications with job title, company name and interview rounds.
+
+    Plain queries instead of $lookup (P3 group 3): the rounds now live in the `interviews`
+    collection. HR-only data (score, notes, rejection reason, who changed what) is left out."""
+    apps = await ApplicationRepository.find_many(
+        {"applicant_user_id": current_applicant.id},
+        projection={"ai_score": 0, "note": 0, "notes": 0, "rejection_reason": 0, "interview_schedules": 0},
+        sort=[("applied_at", -1)], limit=100,
+    )
+    job_ids = [ObjectId(a["job_id"]) for a in apps if ObjectId.is_valid(a.get("job_id") or "")]
+    company_ids = [ObjectId(a["company_id"]) for a in apps if ObjectId.is_valid(a.get("company_id") or "")]
+    jobs = {j["id"]: j.get("title") for j in await JobRepository.find_many(
+        {"_id": {"$in": job_ids}}, projection={"title": 1}, limit=0, include_deleted=True)} if job_ids else {}
+    companies = {c["id"]: c.get("name") for c in await CompanyRepository.find_many(
+        {"_id": {"$in": company_ids}}, projection={"name": 1}, limit=0, include_deleted=True)} if company_ids else {}
+
+    from app.repositories.interview_repository import InterviewRepository
+    rounds = await InterviewRepository.find_many(
+        {"application_id": {"$in": [a["id"] for a in apps]}},
+        projection={"application_id": 1, "round_name": 1, "scheduled_time": 1, "duration_minutes": 1,
+                    "location": 1, "meeting_url": 1, "message": 1, "status": 1},
+        sort=[("scheduled_time", 1)], limit=0,
+    ) if apps else []
+    rounds_by: dict = {}
+    for r in rounds:
+        rounds_by.setdefault(r.pop("application_id"), []).append(r)
+
     for a in apps:
-        a["id"] = a.get("id") or str(a.pop("_id", ""))
-        
-        a["job_title"] = a.get("job_info", {}).get("title", "Chiến dịch đã xóa")
-        a["company_name"] = a.get("company_info", {}).get("name", "Công ty Ẩn danh")
-        
-        a.pop("job_info", None)
-        a.pop("company_info", None)
-        
-        result.append(a)
-        
-    return result
+        a["job_title"] = jobs.get(a.get("job_id")) or "Chiến dịch đã xóa"
+        a["company_name"] = companies.get(a.get("company_id")) or "Công ty Ẩn danh"
+        a["interviews"] = rounds_by.get(a["id"], [])
+        a["status_history"] = [{k: v for k, v in h.items() if k in ("from_status", "to_status", "changed_at")}
+                               for h in a.get("status_history") or []]
+    return apps
 
 @router.get("/notifications")
 async def get_notifications(current_user: CurrentUser = Depends(get_current_user)):
@@ -230,6 +225,36 @@ class AddCoverLetterUrlRequest(BaseModel):
 async def get_applicant_plan_features(user_id: str) -> dict:
     return await SubscriptionService.get_features(OWNER_APPLICANT, user_id)
 
+def _library_cv_doc(display_name, is_primary, filename, file_url, raw_text, cv_data, fraud_result, cv_vector, applicant):
+    """CV library document built from an analysed file (upload or URL)."""
+    return {
+        "display_name": display_name,
+        "is_primary": is_primary,
+        "filename": filename,
+        "file_url": file_url,
+        "raw_text": raw_text,
+        "cv_vector_ref": cv_vector,
+        "candidate_info": {
+            "full_name": cv_data.get("candidate_name"),
+            "email": cv_data.get("email") or applicant.email,
+            "phone": cv_data.get("phone"),
+            "github": cv_data.get("github"),
+            "linkedin": cv_data.get("linkedin"),
+            "portfolio": cv_data.get("portfolio", []),
+            "education_level": cv_data.get("education_level", "Không đề cập"),
+            "years_of_experience": cv_data.get("years_of_experience", 0),
+            "skill_experience": cv_data.get("skill_experience", {}),
+            "languages": cv_data.get("languages", []),
+            "certifications": cv_data.get("certifications", []),
+            "job_hops": cv_data.get("job_hops", 1),
+            "gap_months": cv_data.get("gap_months", 0),
+            "fraud_analysis": fraud_result
+        },
+        "extracted_skills": cv_data.get("skills", []),
+        "owner_user_id": applicant.id,
+        "created_at": datetime.now(timezone.utc)
+    }
+
 @router.post("/library/upload")
 @limiter.limit("10/minute", key_func=user_key)
 async def upload_cv_to_library(
@@ -262,50 +287,29 @@ async def upload_cv_to_library(
     if file.filename.lower().endswith((".pdf", ".docx")):
         fraud_result = await asyncio.to_thread(detect_hidden_text, content, file.filename)  # CPU-bound (renders pages)
         
-    cv_data = await analyze_cv_text(raw_text)
-    
-    file_url = await upload_file_to_cloudinary(content, file.filename)
-    compressed_text = compress_cv_data(raw_text, cv_data, cv_data.get("skills", []))
+    # What forensics flagged (hidden text, prompt injection) adds no skill and is not embedded.
+    analysis_text = remove_flagged_text(raw_text, fraud_result)
+    cv_data = await analyze_cv_text(analysis_text)
+    compressed_text = compress_cv_data(analysis_text, cv_data, cv_data.get("skills", []))
     cv_vector = await get_cv_embeddings(compressed_text)
 
+    # BUG-39: re-check the quota (another upload may have finished meanwhile) BEFORE the file
+    # goes to Cloudinary; the file used to be uploaded first and left orphaned on a 403.
     existing_cvs = await CVRepository.count_documents({"owner_user_id": current_applicant.id})
-    is_primary = True if existing_cvs == 0 else False
-    
     if existing_cvs >= max_uploads:
         raise HTTPException(
             status_code=403, 
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV. Vui lòng xóa bớt hoặc nâng cấp gói cước."
         )
-    
-    cv_doc = {
-        "display_name": display_name,
-        "is_primary": is_primary,
-        "filename": file.filename,
-        "file_url": file_url,
-        "raw_text": raw_text,
-        "cv_vector_ref": cv_vector,
-        "candidate_info": {
-            "full_name": cv_data.get("candidate_name"),
-            "email": cv_data.get("email") or current_applicant.email,
-            "phone": cv_data.get("phone"),
-            "github": cv_data.get("github"),
-            "linkedin": cv_data.get("linkedin"),
-            "portfolio": cv_data.get("portfolio", []),
-            "education_level": cv_data.get("education_level", "Không đề cập"),
-            "years_of_experience": cv_data.get("years_of_experience", 0),
-            "skill_experience": cv_data.get("skill_experience", {}),
-            "languages": cv_data.get("languages", []),
-            "certifications": cv_data.get("certifications", []),
-            "job_hops": cv_data.get("job_hops", 1),
-            "gap_months": cv_data.get("gap_months", 0),
-            "fraud_analysis": fraud_result
-        },
-        "extracted_skills": cv_data.get("skills", []),
-        "owner_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
-    
-    cv_id = await CVRepository.create(cv_doc)
+
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
+    cv_doc = _library_cv_doc(display_name, existing_cvs == 0, file.filename, file_url, raw_text,
+                             cv_data, fraud_result, cv_vector, current_applicant)
+    try:
+        cv_id = await CVRepository.create(cv_doc)
+    except Exception:
+        await delete_file_from_cloudinary(file_url)  # do not leave the file behind
+        raise
     return {
         "status": "success",
         "cv_document_id": str(cv_id),
@@ -334,35 +338,43 @@ async def add_cv_via_url(
             detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV."
         )
 
-    is_primary = True if existing_cvs == 0 else False
-    
-    cv_doc = {
-        "display_name": payload.display_name,
-        "is_primary": is_primary,
-        "filename": payload.url.split('/')[-1][:50] or "url_cv",
-        "file_url": payload.url,
-        "raw_text": "",
-        "cv_vector_ref": [],
-        "candidate_info": {
-            "email": current_applicant.email,
-            "education_level": "Không đề cập",
-            "years_of_experience": 0,
-            "job_hops": 1,
-            "gap_months": 0
-        },
-        "extracted_skills": [],
-        "owner_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
-    
+    # The URL is downloaded and analysed like an upload; before, the CV was stored with
+    # no text, skills or vector, so every score against it was close to 0.
+    try:
+        content, filename = await fetch_document_from_url(payload.url, MAX_FILE_SIZE)
+    except DocumentFetchError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    raw_text, cv_data, fraud_result, cv_vector = await AIScoringService.process_uploaded_cv(filename, content, filename)
+    if not raw_text.strip():
+        raise HTTPException(status_code=400, detail="Không thể đọc nội dung file")
+
+    existing_cvs = await CVRepository.count_documents({"owner_user_id": current_applicant.id})
+    if existing_cvs >= max_uploads:
+        raise HTTPException(status_code=403, detail=f"Thư viện của bạn đã đạt giới hạn {max_uploads} CV.")
+
+    cv_doc = _library_cv_doc(payload.display_name, existing_cvs == 0, filename, payload.url, raw_text,
+                             cv_data, fraud_result, cv_vector, current_applicant)
     cv_id = await CVRepository.create(cv_doc)
     return {
         "status": "success",
         "cv_document_id": str(cv_id),
         "file_url": payload.url,
-        "filename": cv_doc["filename"],
-        "message": "Đã thêm CV từ URL (Lưu ý: CV từ URL sẽ không được AI bóc tách tự động)"
+        "filename": filename,
+        "message": "Đã thêm và phân tích CV từ URL"
     }
+
+async def new_application_recipients(job: dict) -> list:
+    """HR users told about a new application: the company's Owner(s) and the HR assigned to the job
+    (P3 group 3). It used to be only the job's creator, who may no longer be assigned to it."""
+    from app.repositories.user_repository import UserRepository
+    owners = await UserRepository.find_many(
+        {"company_id": job.get("company_id"), "role": UserRole.HR_OWNER.value, "is_active": {"$ne": False}},
+        projection={"_id": 1}, limit=0,
+    ) if job.get("company_id") else []
+    ids = [o["id"] for o in owners] + list(job.get("assigned_hr_ids") or [])
+    return list(dict.fromkeys(i for i in ids if i))
+
 
 @router.post("/jobs/{job_id}")
 @limiter.limit("10/minute", key_func=user_key)
@@ -426,7 +438,7 @@ async def apply_to_job(
             raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
 
     cv_data_for_scoring = _prepare_cv_for_scoring(cv_doc, job)
-    scoring_result = score_cv(cv_data_for_scoring, job)
+    scoring_result = await run_in_threadpool(score_cv, cv_data_for_scoring, job)
 
     cv_snapshot = {
         "cv_document_id": str(cv_doc.get("id")),
@@ -451,10 +463,9 @@ async def apply_to_job(
     }
     app_id = await ApplicationRepository.create(app_record)
 
-    hr_owner_id = job.get("created_by_user_id")
-    if hr_owner_id:
+    for hr_user_id in await new_application_recipients(job):
         await NotificationRepository.create({
-            "recipient_user_id": hr_owner_id,
+            "recipient_user_id": hr_user_id,
             "recipient_type": NotificationActorType.HR_USER.value,
             "sender_id": current_applicant.id,
             "sender_type": NotificationActorType.APPLICANT.value,
@@ -471,11 +482,66 @@ async def apply_to_job(
 
     return {"status": "success", "message": "Nộp hồ sơ thành công bằng CV từ thư viện!"}
 
+WITHDRAWABLE_STATUSES = {ApplicationStatus.NEW.value, ApplicationStatus.REVIEWING.value,
+                         ApplicationStatus.INTERVIEW.value, ApplicationStatus.OFFERED.value}
+
+
+@router.post("/applications/{application_id}/withdraw")
+@limiter.limit("20/minute", key_func=user_key)
+async def withdraw_application(
+    request: Request,
+    response: Response,
+    application_id: str,
+    current_applicant: CurrentUser = Depends(require_applicant)
+):
+    """The applicant withdraws an application (status `withdrawn` existed but nothing set it).
+    The person stays in the company's talent pool with the label "Đã rút"."""
+    app_doc = await ApplicationRepository.find_one(
+        {"_id": ObjectId(application_id), "applicant_user_id": current_applicant.id}
+    ) if ObjectId.is_valid(application_id) else None
+    if not app_doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển")
+    if app_doc.get("status") not in WITHDRAWABLE_STATUSES:
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã có kết quả hoặc đã rút, không thể rút nữa")
+
+    now = datetime.now(timezone.utc)
+    changed = await ApplicationRepository.update_custom(
+        {"_id": ObjectId(application_id), "applicant_user_id": current_applicant.id,
+         "status": {"$in": list(WITHDRAWABLE_STATUSES)}},
+        {"$set": {"status": ApplicationStatus.WITHDRAWN.value, "updated_at": now, "withdrawn_at": now},
+         "$push": {"status_history": {"from_status": app_doc.get("status"), "to_status": ApplicationStatus.WITHDRAWN.value,
+                                      "changed_by_user_id": current_applicant.id, "changed_at": now}}},
+    )
+    if not changed:
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã có kết quả hoặc đã rút, không thể rút nữa")
+    from app.services.application_workflow import cancel_open_rounds
+    await cancel_open_rounds(application_id, "withdrawn")
+
+    job = await JobRepository.get_by_id(app_doc.get("job_id"), include_deleted=True) or {}
+    for hr_user_id in await new_application_recipients(job):
+        await NotificationRepository.create({
+            "recipient_user_id": hr_user_id,
+            "recipient_type": NotificationActorType.HR_USER.value,
+            "sender_id": current_applicant.id,
+            "sender_type": NotificationActorType.APPLICANT.value,
+            "action_type": NotificationActionType.APPLICATION_UPDATED.value,
+            "title": "Ứng viên rút hồ sơ",
+            "message": f"Ứng viên {(app_doc.get('cv_snapshot') or {}).get('display_name') or ''} đã rút hồ sơ khỏi vị trí '{job.get('title', '')}'",
+            "type": NotificationType.WARNING.value,
+            "entity_ref": {"type": "application", "id": application_id},
+            "payload": {"job_id": app_doc.get("job_id")},
+            "action_url": f"/hr/jobs/{app_doc.get('job_id')}",
+            "status": NotificationReadStatus.UNREAD.value,
+            "created_at": now,
+        })
+    return {"status": "success", "message": "Đã rút hồ sơ ứng tuyển"}
+
+
 @router.get("/library")
 async def get_my_cv_library(current_applicant: CurrentUser = Depends(require_applicant)):
     cvs = await CVRepository.find_all(
         {"owner_user_id": current_applicant.id}, 
-        projection={"raw_text": 0, "cv_vector_ref": 0},
+        projection={"raw_text": 0, "cv_vector_ref": 0, "ai_mentor_reviews": 0, "ai_mentor_generating": 0},
         limit=10
     )
     for cv in cvs:
@@ -522,7 +588,7 @@ async def self_score_cv(
             raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
 
     cv_data_for_scoring = _prepare_cv_for_scoring(cv_doc, job)
-    scoring_result = score_cv(cv_data_for_scoring, job)
+    scoring_result = await run_in_threadpool(score_cv, cv_data_for_scoring, job)
 
     await log_action(
         actor_id=current_applicant.id,
@@ -541,64 +607,92 @@ async def self_score_cv(
         "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {}
     }
 
+class AIMentorRequest(BaseModel):
+    job_id: str
+    cv_document_id: str
+
+
+@router.post("/ai-mentor")
+@limiter.limit("5/minute", key_func=user_key)
+async def ai_mentor_review(
+    request: Request,
+    response: Response,
+    payload: AIMentorRequest,
+    current_applicant: CurrentUser = Depends(require_applicant)
+):
+    """AI Mentor (COR-22): suggestions to rewrite sentences of the CV for one job.
+    Needs the plan flag can_use_ai_cv_review and costs APPLICANT_AI_CV_REVIEW credits; a review
+    already made for this CV and this version of the job is returned again for free."""
+    features = await get_applicant_plan_features(current_applicant.id)
+    if not features.get("can_use_ai_cv_review"):
+        raise HTTPException(status_code=403, detail="Gói cước hiện tại chưa mở khóa AI Mentor. Vui lòng nâng cấp gói.")
+    if not ObjectId.is_valid(payload.job_id) or not ObjectId.is_valid(payload.cv_document_id):
+        raise HTTPException(status_code=400, detail="Mã Job hoặc CV không hợp lệ")
+
+    job = await JobRepository.find_one({"_id": ObjectId(payload.job_id)})
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy vị trí tuyển dụng")
+    cv_doc = await CVRepository.find_one({"_id": ObjectId(payload.cv_document_id), "owner_user_id": current_applicant.id})
+    if not cv_doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
+    if not (cv_doc.get("raw_text") or "").strip():
+        raise HTTPException(status_code=400, detail="CV chưa có nội dung văn bản để phân tích.")
+
+    cached = ai_mentor_service.cached_review(cv_doc, payload.job_id, job)
+    if cached:
+        return {"status": "success", "cached": True, "credits_charged": 0, "data": cached}
+
+    if not await ai_mentor_service.claim(payload.cv_document_id, payload.job_id):
+        raise HTTPException(status_code=409, detail="AI Mentor đang phân tích CV này, vui lòng chờ giây lát.")
+
+    cost, parts = 0, []
+    try:
+        cost = get_action_cost(ai_mentor_service.ACTION_TYPE)
+        if cost > 0:
+            parts = await SubscriptionService.consume_credits(
+                OWNER_APPLICANT, current_applicant.id, current_applicant.id, cost, ai_mentor_service.ACTION_TYPE)
+            if parts is None:
+                raise HTTPException(status_code=402, detail=f"AI Mentor cần {cost} Credit AI. Số dư không đủ, vui lòng nạp thêm.")
+        review = await ai_mentor_service.generate(cv_doc, job)
+        if not review:
+            raise HTTPException(status_code=502, detail="AI Mentor chưa đưa ra được gợi ý lúc này. Credit đã được hoàn lại, vui lòng thử lại sau.")
+    except BaseException:
+        await ai_mentor_service.release(payload.cv_document_id, payload.job_id)
+        if parts:
+            await SubscriptionService.refund_credits(OWNER_APPLICANT, current_applicant.id, current_applicant.id, parts,
+                                                     reason=f"REFUND_{ai_mentor_service.ACTION_TYPE}")
+        raise
+
+    await ai_mentor_service.save(payload.cv_document_id, payload.job_id, review)
+    return {"status": "success", "cached": False, "credits_charged": cost, "data": review}
+
 @router.delete("/library/{cv_id}")
 async def delete_cv_from_library(cv_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
     cv_record = await CVRepository.find_one({"_id": ObjectId(cv_id), "owner_user_id": current_applicant.id})
     if not cv_record:
         raise HTTPException(status_code=404, detail="Không tìm thấy CV")
         
+    # BUG-08: an application keeps a snapshot that points to this file and to this CV document
+    # (rescore, interview questions). If the CV was sent to an employer, hide it from the
+    # library (soft delete) and keep the file; otherwise delete the file and the document.
+    used_by_applications = await ApplicationRepository.count_documents({
+        "$or": [{"cv_id": cv_id}, {"cv_snapshot.cv_document_id": cv_id}]
+    })
+    if used_by_applications:
+        await CVRepository.update(cv_id, {"deleted_at": datetime.now(timezone.utc), "is_primary": False},
+                                  extra_query={"owner_user_id": current_applicant.id})
+        return {"status": "success",
+                "message": "Đã xóa CV khỏi thư viện. Bản đã nộp vẫn được giữ cho nhà tuyển dụng của các đơn ứng tuyển."}
+
     if cv_record.get("file_url"):
         await delete_file_from_cloudinary(cv_record["file_url"])
-        
     await CVRepository.delete(cv_id, scope_filter={"owner_user_id": current_applicant.id})
-        
     return {"status": "success", "message": "Đã xóa CV khỏi thư viện cá nhân"}
-
-@router.post("/saved-companies")
-async def save_company(
-    payload: SavedCompanyCreate,
-    current_applicant: CurrentUser = Depends(require_applicant)
-):
-    is_saved = await SavedCompanyRepository.check_saved(current_applicant.id, payload.company_id)
-    if is_saved:
-        raise HTTPException(status_code=400, detail="Bạn đã theo dõi công ty này rồi")
-
-    record = {
-        "company_id": payload.company_id,
-        "applicant_user_id": current_applicant.id,
-        "created_at": datetime.now(timezone.utc)
-    }
-    _id = await SavedCompanyRepository.create(record)
-    
-    await CompanyRepository.update_custom(
-        {"_id": ObjectId(payload.company_id)}, 
-        {"$inc": {"follower_count": 1}}
-    )
-    
-    return {"status": "success", "message": "Đã theo dõi công ty", "id": _id}
 
 @router.get("/saved-companies")
 async def get_saved_companies(current_applicant: CurrentUser = Depends(require_applicant)):
     records = await SavedCompanyRepository.get_by_applicant_id(current_applicant.id)
     return records
-
-@router.delete("/saved-companies/{company_id}")
-async def unsave_company(
-    company_id: str,
-    current_applicant: CurrentUser = Depends(require_applicant)
-):
-    deleted = await SavedCompanyRepository.delete_many(
-        {"applicant_user_id": current_applicant.id, "company_id": company_id}
-    )
-    if deleted == 0:
-        raise HTTPException(status_code=404, detail="Chưa theo dõi công ty này")
-        
-    await CompanyRepository.update_custom(
-        {"_id": ObjectId(company_id)}, 
-        {"$inc": {"follower_count": -deleted}}
-    )
-    
-    return {"status": "success", "message": "Đã hủy theo dõi công ty"}
 
 @router.post("/matching-preferences")
 async def setup_matching_preferences(
@@ -676,7 +770,7 @@ async def upload_cover_letter(
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="Dung lượng file vượt quá 5MB.")
         
-    file_url = await upload_file_to_cloudinary(content, file.filename)
+    file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     
     cl_doc = {
         "display_name": display_name,
@@ -813,25 +907,32 @@ async def get_saved_jobs(current_applicant: CurrentUser = Depends(require_applic
         j.pop("company_info", None)
     return {"status": "success", "data": jobs}
 
+# COR-17: there used to be two route sets for following a company (POST with a body and
+# POST /{company_id}; two DELETE /{company_id}). FastAPI kept the first DELETE and the second
+# POST, so following increased save_count and unfollowing decreased follower_count.
+# One set remains, on follower_count (CompanyBase schema).
 @router.post("/saved-companies/{company_id}")
 async def save_company(company_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
+    if not ObjectId.is_valid(company_id) or not await CompanyRepository.find_one({"_id": ObjectId(company_id)}):
+        raise HTTPException(status_code=404, detail="Không tìm thấy công ty")
     if await SavedCompanyRepository.check_saved(current_applicant.id, company_id):
-        return {"status": "success", "message": "Đã lưu từ trước"}
-    await SavedCompanyRepository.create({"applicant_user_id": current_applicant.id, "company_id": company_id})
-    from app.repositories.company_repository import CompanyRepository
-    from bson import ObjectId
-    await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"save_count": 1}})
-    return {"status": "success", "message": "Đã lưu công ty"}
+        return {"status": "success", "message": "Đã theo dõi từ trước"}
+    await SavedCompanyRepository.create({"applicant_user_id": current_applicant.id, "company_id": company_id,
+                                         "created_at": datetime.now(timezone.utc)})
+    await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"follower_count": 1}})
+    return {"status": "success", "message": "Đã theo dõi công ty"}
 
 @router.delete("/saved-companies/{company_id}")
 async def unsave_company(company_id: str, current_applicant: CurrentUser = Depends(require_applicant)):
-    record = await SavedCompanyRepository.find_one({"applicant_user_id": current_applicant.id, "company_id": company_id})
-    if record:
-        await SavedCompanyRepository.delete(str(record["id"]))
-        from app.repositories.company_repository import CompanyRepository
-        from bson import ObjectId
-        await CompanyRepository.update_custom({"_id": ObjectId(company_id)}, {"$inc": {"save_count": -1}})
-    return {"status": "success", "message": "Đã bỏ lưu công ty"}
+    deleted = await SavedCompanyRepository.delete_many(
+        {"applicant_user_id": current_applicant.id, "company_id": company_id}
+    )
+    if deleted and ObjectId.is_valid(company_id):
+        await CompanyRepository.update_custom(
+            {"_id": ObjectId(company_id), "follower_count": {"$gte": deleted}},
+            {"$inc": {"follower_count": -deleted}},
+        )
+    return {"status": "success", "message": "Đã hủy theo dõi công ty"}
 
 @router.get("/saved-companies/list")
 async def get_saved_companies(current_applicant: CurrentUser = Depends(require_applicant)):

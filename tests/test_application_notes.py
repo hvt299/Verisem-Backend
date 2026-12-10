@@ -38,7 +38,7 @@ def test_notes_accumulate(client, db, make_user):
 def test_status_change_and_note_together(client, db, make_user):
     app_id, headers = _setup(db, make_user)
 
-    r = client.patch(f"/api/v1/cv/applications/{app_id}", json={"status": "rejected", "note_to_add": "Missing SQL"}, headers=headers)
+    r = client.patch(f"/api/v1/cv/applications/{app_id}", json={"status": "rejected", "rejection_reason": "Missing SQL", "note_to_add": "Missing SQL"}, headers=headers)
 
     assert r.status_code == 200, r.text
     doc = run(db.applications.find_one({"_id": app_id}))

@@ -36,6 +36,16 @@ import dotenv  # noqa: E402
 dotenv.load_dotenv = lambda *args, **kwargs: False
 
 
+def all_routes(app_or_router):
+    """Every route of the app. FastAPI >= 0.162 keeps each included router behind an
+    _IncludedRouter wrapper, so app.routes alone does not list the endpoints."""
+    out = []
+    for r in app_or_router.routes:
+        inner = getattr(r, "original_router", None)
+        out.extend(all_routes(inner) if inner is not None else [r])
+    return out
+
+
 def run(coro):
     """Run a coroutine from a synchronous test (mongomock is loop-agnostic)."""
     return asyncio.run(coro)
@@ -47,7 +57,8 @@ def db():
     from app.database.config import db_instance
 
     old_db, old_redis = db_instance.db, db_instance.redis
-    db_instance.db = AsyncMongoMockClient()["verisem_test"]
+    # tz_aware like the real client (app/database/config.py): dates come back as UTC-aware datetimes
+    db_instance.db = AsyncMongoMockClient(tz_aware=True)["verisem_test"]
     db_instance.redis = None
     yield db_instance.db
     db_instance.db, db_instance.redis = old_db, old_redis

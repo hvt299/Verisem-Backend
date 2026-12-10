@@ -1,4 +1,4 @@
-from app.database.config import Collections
+from app.database.config import Collections, get_db
 from app.repositories.base_repository import BaseRepository
 from typing import Optional, Dict, Any, List
 
@@ -16,7 +16,6 @@ class ApplicantProfileRepository(BaseRepository):
         match_query = {
             "deleted_at": None,
             "is_searchable": True,
-            "primary_cv_document_id": {"$exists": True, "$ne": None}
         }
 
         job_salary = job_data.get("salary")
@@ -44,23 +43,38 @@ class ApplicantProfileRepository(BaseRepository):
                     ]
                 }]
 
-        pipeline = [
-            {"$match": match_query},
-            {
-                "$lookup": {
-                    "from": Collections.CVS,
-                    "let": {"primary_cv_id": {"$toObjectId": "$primary_cv_document_id"}},
-                    "pipeline": [
-                        {"$match": {"$expr": {"$eq": ["$_id", "$$primary_cv_id"]}}},
-                        {"$project": {"raw_text": 1, "cv_vector_ref": 1, "candidate_info": 1, "extracted_skills": 1, "display_name": 1, "file_url": 1}}
-                    ],
-                    "as": "cv_data"
-                }
-            },
-            {"$unwind": {"path": "$cv_data", "preserveNullAndEmptyArrays": False}},
-            {"$limit": limit}
-        ]
+        # Plain queries instead of $lookup/let (same result, testable on mongomock). The CV used is
+        # the profile's primary_cv_document_id, else the CV marked primary in the library, else the
+        # newest one: the app never writes primary_cv_document_id (only the demo seed did), so a real
+        # applicant who turned on "let employers find me" was never found.
+        from bson import ObjectId
+        db = get_db()
+        profiles = await db[cls.collection_name].find(match_query).limit(limit).to_list(length=limit)
+        user_ids = [p.get("user_id") for p in profiles if p.get("user_id")]
+        if not user_ids:
+            return []
+        cv_fields = {"raw_text": 1, "cv_vector_ref": 1, "candidate_info": 1, "extracted_skills": 1,
+                     "display_name": 1, "file_url": 1, "owner_user_id": 1, "is_primary": 1, "created_at": 1}
+        cvs = await db[Collections.CVS].find(
+            {"owner_user_id": {"$in": user_ids}, "deleted_at": None}, cv_fields
+        ).to_list(length=None)
+        by_id = {str(c["_id"]): c for c in cvs}
+        by_owner: dict = {}
+        for c in cvs:
+            by_owner.setdefault(c.get("owner_user_id"), []).append(c)
 
-        db = cls._get_db()
-        cursor = db[cls.collection_name].aggregate(pipeline)
-        return await cursor.to_list(length=limit)
+        def pick(profile):
+            chosen = by_id.get(str(profile.get("primary_cv_document_id") or ""))
+            if chosen and chosen.get("owner_user_id") == profile.get("user_id"):
+                return chosen
+            own = by_owner.get(profile.get("user_id")) or []
+            primary = [c for c in own if c.get("is_primary")]
+            pool = primary or own
+            return max(pool, key=lambda c: (c.get("created_at") is not None, c.get("created_at") or 0, str(c["_id"])), default=None)
+
+        result = []
+        for profile in profiles:
+            cv = pick(profile)
+            if cv:
+                result.append({**profile, "cv_data": {**cv, "id": str(cv["_id"])}})
+        return result

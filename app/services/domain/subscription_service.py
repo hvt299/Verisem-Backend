@@ -174,6 +174,19 @@ class SubscriptionService:
             return None
         return _format(sub)
 
+    @staticmethod
+    async def expire_overdue_subscriptions() -> int:
+        """Mark every active subscription whose period has ended as expired (nightly cron, COR-16).
+        get_active_subscription() does the same lazily for one owner; this keeps the
+        collection right for owners nobody reads (admin charts, reports)."""
+        db = get_db()
+        now = utc_now()
+        result = await db[Collections.SUBSCRIPTIONS].update_many(
+            {"status": SUB_ACTIVE, "period_end": {"$ne": None, "$lte": now}},
+            {"$set": {"status": SUB_EXPIRED, "updated_at": now}},
+        )
+        return result.modified_count
+
     @classmethod
     async def get_current_plan(cls, owner_type: str, owner_id: str) -> Tuple[Optional[dict], Optional[dict]]:
         """Trả về (plan, subscription). Không có subscription active → gói Free."""

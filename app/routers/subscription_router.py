@@ -57,6 +57,9 @@ async def get_transactions(current_user: CurrentUser = Depends(get_current_user)
 @router.post("/checkout/{plan_code}")
 @limiter.limit("10/hour", key_func=user_key)
 async def create_checkout_session(request: Request, response: Response, plan_code: str, current_user: CurrentUser = Depends(get_current_user)):
+    # Buying a plan spends the company's money: an HR Member may see the plan but not buy one.
+    if current_user.role == UserRole.HR_MEMBER.value:
+        raise HTTPException(status_code=403, detail="Chỉ HR Owner mới được mua gói cước cho công ty")
     plan = await SubscriptionPlanRepository.find_one({"plan_code": plan_code, "is_active": True})
     if not plan:
         raise HTTPException(status_code=404, detail="Gói cước không tồn tại hoặc đã ngừng bán")

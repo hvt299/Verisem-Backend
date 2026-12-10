@@ -1,6 +1,6 @@
 import io
 import re
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 import logging
 from datetime import datetime
 import math
@@ -16,6 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.services.vector_engine import calculate_dense_score, calculate_sparse_score
 from app.services.llm_service import extract_cv_metrics_with_llm
 from app.services.career_timeline import compute_career_metrics
+from app.services.pii_redaction import remove_contact_details
 
 from app.repositories.skill_repository import SkillRepository
 from app.database.config import get_db, db_instance, Collections
@@ -122,7 +123,12 @@ async def initialize_skill_map():
     INDUSTRY_SKILL_MAP.clear()
 
     skills = await SkillRepository.find_many(limit=0)
+    INDUSTRY_SKILL_MAP = build_skill_map(skills)
+    logger.info(f"AI Engine: Đã tải {len(INDUSTRY_SKILL_MAP['all'])} kỹ năng vào Cache từ MongoDB.")
 
+
+def build_skill_map(skills) -> Dict[str, Dict[str, List[str]]]:
+    """{industry: {canonical: [variants]}} plus "all", from skill documents."""
     merged_map = {}
     for doc in skills:
         ind = doc.get("industry", "other").lower()
@@ -143,8 +149,7 @@ async def initialize_skill_map():
                 all_skills[main] = list(set(all_skills[main]) | set(variants))
                 
     merged_map["all"] = all_skills
-    INDUSTRY_SKILL_MAP = merged_map
-    logger.info(f"AI Engine: Đã tải {len(all_skills)} kỹ năng vào Cache từ MongoDB.")
+    return merged_map
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -158,10 +163,12 @@ def get_smart_skill_pattern(skill: str) -> str:
         return rf"(?:^|\s|[.,;(]){escaped}\b"
     return rf"\b{escaped}\b"
 
-async def extract_text(file: UploadFile, content: bytes):
-    if file.filename.endswith(".pdf"):
+async def extract_text(file: UploadFile | str, content: bytes):
+    # Accepts an UploadFile or a bare filename. The extension check ignores case (COR-19: "CV.PDF").
+    name = (file if isinstance(file, str) else file.filename or "").lower()
+    if name.endswith(".pdf"):
         return await run_in_threadpool(extract_text_from_pdf, content)
-    elif file.filename.endswith(".docx"):
+    elif name.endswith(".docx"):
         return await run_in_threadpool(extract_text_from_docx, content)
     else:
         raise HTTPException(400, "Định dạng file không hỗ trợ (Chỉ nhận PDF/DOCX)")
@@ -179,20 +186,96 @@ def extract_text_from_docx(file_bytes: bytes) -> str:
     # Body paragraphs and tables in document order, then headers and footers (COR-20).
     return docx_plain_text(docx.Document(io.BytesIO(file_bytes)))
 
-def extract_skills(text: str, industry: str = "all") -> List[str]:
+_skill_index_cache: Tuple = (None, None)
+
+
+def _skill_index() -> Tuple[Dict[str, set], Dict[str, set]]:
+    """variant -> skills that list it, and skill -> industries, from the loaded dictionary."""
+    global _skill_index_cache
+    if _skill_index_cache[0] is INDUSTRY_SKILL_MAP:
+        return _skill_index_cache[1]
+    owners, industries = {}, {}
+    for ind, skill_map in INDUSTRY_SKILL_MAP.items():
+        for main, variants in skill_map.items():
+            if ind != "all":
+                industries.setdefault(main, set()).add(ind)
+            for v in variants:
+                owners.setdefault(v, set()).add(main)
+    _skill_index_cache = (INDUSTRY_SKILL_MAP, (owners, industries))
+    return owners, industries
+
+
+def _is_ambiguous_alias(variant: str, main: str, owners: Dict[str, set]) -> bool:
+    """An alias that is also an everyday word or another skill's name. Found by the audit of the
+    stored CVs on 07/12: "model" (pytorch model -> người mẫu), "architect" (AWS Solutions Architect
+    -> kiến trúc sư), "assistant" (Research Assistant -> trợ lý), "ats" (a prompt injection ->
+    hệ thống quản lý ứng viên), "qc" in a software CV (-> kiểm soát chất lượng in manufacturing),
+    "misa" (the accounting software -> misa crm)."""
+    if variant == main:
+        return False
+    if len(variant) <= 3:                     # ai, qc, ats, js
+        return True
+    if len(owners.get(variant, ())) > 1:      # misa: a skill of its own and an alias of misa crm
+        return True
+    # one English word for a Vietnamese skill name: model -> người mẫu, architect -> kiến trúc sư
+    return " " not in variant and variant.isascii() and not main.isascii()
+
+
+def _core_industries(skills: set, industries: Dict[str, set]) -> set:
+    counts: Dict[str, int] = {}
+    for skill in skills:
+        for ind in industries.get(skill, ()):
+            counts[ind] = counts.get(ind, 0) + 1
+    top = max(counts.values(), default=0)
+    return {ind for ind, n in counts.items() if n >= max(2, 0.25 * top)}
+
+
+def extract_skills(text: str, industry: str = "all", check_aliases: bool = True) -> List[str]:
+    """Dictionary skills named in the text.
+
+    With check_aliases (the default), contact details are ignored and a skill found only through
+    an ambiguous alias (see _is_ambiguous_alias) is kept only when it belongs to an industry of
+    the skills found unambiguously, so "model" counts as người mẫu in a fashion CV but not in a
+    machine-learning CV."""
+    if check_aliases:
+        text = remove_contact_details(text)
     text_lower = text.lower()
-    found = set()
+    found, tentative = set(), set()
+    owners, industries = _skill_index()
 
     target_skill_map = INDUSTRY_SKILL_MAP.get(industry, INDUSTRY_SKILL_MAP.get("all", {}))
 
     for main, variants in target_skill_map.items():
+        only_ambiguous = False
         for v in variants:
             pattern = get_smart_skill_pattern(v)
             if re.search(pattern, text_lower):
+                if check_aliases and _is_ambiguous_alias(v, main, owners):
+                    only_ambiguous = True
+                    continue
                 found.add(main)
                 break
+        else:
+            if only_ambiguous:
+                tentative.add(main)
 
-    return sorted(list(found))
+    if tentative:
+        core = _core_industries(found, industries)
+        found |= {s for s in tentative if industries.get(s, set()) & core}
+    return sorted(found)
+
+
+def remove_flagged_text(text: str, fraud_result: Optional[dict]) -> str:
+    """The CV text without what forensics flagged (hidden or off-page text, prompt injection,
+    keyword stuffing), so that it adds no skill and never reaches the LLM. Each flagged piece
+    removes one occurrence: a word hidden in white AND written visibly stays once."""
+    for piece in (fraud_result or {}).get("flagged_text") or []:
+        tokens = piece.split()
+        if not tokens:
+            continue
+        pattern = r"\s*".join(re.escape(t) for t in tokens)
+        text = re.sub(pattern, " ", text, count=1)
+    return text
 
 # PDF text extraction sometimes wraps an e-mail address onto the next line
 # ("...@gmail.co\nm", "...@gmai\nl.com"). Re-join it only when the part before the
@@ -317,7 +400,7 @@ def extract_years_of_experience(text: str) -> Tuple[float, Dict[str, float]]:
                 total_years_inferred += dur
                 
                 job_context_text = " ".join(lines[max(0, i - 1) : min(len(lines), i + 6)])
-                local_skills = extract_skills(job_context_text)
+                local_skills = extract_skills(job_context_text, check_aliases=False)  # years only count for skills found in the whole CV
                 
                 for skill in local_skills:
                     skill_experience[skill] = skill_experience.get(skill, 0.0) + dur
@@ -342,13 +425,18 @@ def extract_education_level(text: str) -> str:
 
     return "Không đề cập"
 
-async def analyze_cv_text(text: str) -> Dict:
+def _rule_based_extraction(text: str):
+    """CPU-bound part of the analysis: regular expressions over the whole CV, including one
+    pattern per variant of the 2,546-skill dictionary."""
     info = extract_basic_info(text)
     skills = extract_skills(text)
-    
-    yoe_regex, skill_experience = extract_years_of_experience(text) 
-    edu_level_regex = extract_education_level(text)
-    social_links = extract_social_links(text)
+    yoe_regex, skill_experience = extract_years_of_experience(text)
+    return info, skills, yoe_regex, skill_experience, extract_education_level(text), extract_social_links(text)
+
+
+async def analyze_cv_text(text: str) -> Dict:
+    # Run in a worker thread so that other requests are served meanwhile (P3, Group 2).
+    info, skills, yoe_regex, skill_experience, edu_level_regex, social_links = await run_in_threadpool(_rule_based_extraction, text)
 
     llm_metrics = await extract_cv_metrics_with_llm(text)
     

@@ -2,7 +2,7 @@ import asyncio
 from typing import Dict, Any, Tuple
 from fastapi import UploadFile
 
-from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv
+from app.services.nlp_engine import extract_text, analyze_cv_text, score_cv, remove_flagged_text
 from app.services.vector_engine import compress_cv_data, get_cv_embeddings, get_top_contributing_sentences
 from app.services.document_forensics import detect_hidden_text
 
@@ -19,9 +19,11 @@ class AIScoringService:
             
         fraud_result = await asyncio.to_thread(run_fraud_check)
         
-        cv_data = await analyze_cv_text(raw_text)
+        # What forensics flagged (hidden text, prompt injection) adds no skill and is not embedded.
+        analysis_text = remove_flagged_text(raw_text, fraud_result)
+        cv_data = await analyze_cv_text(analysis_text)
         
-        compressed_text = compress_cv_data(raw_text, cv_data, cv_data.get("skills", []))
+        compressed_text = compress_cv_data(analysis_text, cv_data, cv_data.get("skills", []))
         cv_vector = await get_cv_embeddings(compressed_text)
         
         return raw_text, cv_data, fraud_result, cv_vector

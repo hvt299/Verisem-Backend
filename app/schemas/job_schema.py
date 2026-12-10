@@ -110,9 +110,12 @@ class JobCreateEnterprise(BaseModel):
     other_info: Optional[str] = Field(default="")
     
     jd_file_url: Optional[str] = None
+    # P3 group 3: optional organisational label (a department of the company); not used for access
+    department_id: Optional[str] = None
 
 class JobResponse(JobCreateEnterprise):
     id: str
+    department_id: Optional[str] = Field(default=None, exclude=True)  # internal: not on public pages
     company_name: Optional[str] = Field(default="Công ty Ẩn danh")
     company_logo: Optional[str] = None
     status: JobStatus
@@ -132,3 +135,11 @@ class JobResponse(JobCreateEnterprise):
     rescored_at: Optional[datetime] = None
 
     assigned_hr_ids: List[str] = Field(default=[])
+
+class HRJobResponse(JobResponse):
+    """A job as the company's HR sees it. JobResponse (also used by the public detail page) drops
+    the assignment, so the web app never knew which jobs a member manages: the edit/delete
+    buttons stayed hidden for members and the assign dialog always started empty."""
+    assigned_hr_ids: List[str] = Field(default_factory=list)
+    created_by_user_id: Optional[str] = None
+    department_id: Optional[str] = None

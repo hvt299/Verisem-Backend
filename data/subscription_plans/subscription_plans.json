@@ -212,7 +212,8 @@
     "display_features": [
       "Lưu 5 CV & 5 Thư giới thiệu",
       "Ứng tuyển 15 lần / ngày",
-      "Mở khóa AI Sửa lỗi CV chi tiết",
+      "Xem điểm số độ khớp (10 lần/ngày)",
+      "AI Mentor gợi ý sửa câu văn CV (1 Credit/lần)",
       "Cấp 50 Credit AI / tháng"
     ],
     "is_active": true,
@@ -244,7 +245,8 @@
     "display_features": [
       "Lưu 15 CV & 15 Thư giới thiệu",
       "Huy hiệu CV Nổi bật (Pro Badge)",
-      "Mở khóa AI Sửa lỗi CV chi tiết",
+      "Xem điểm số độ khớp (30 lần/ngày)",
+      "AI Mentor gợi ý sửa câu văn CV (1 Credit/lần)",
       "Cấp 150 Credit AI / tháng"
     ],
     "is_active": true,
@@ -533,7 +535,8 @@
     "display_features": [
       "Lưu 50 CV & 50 Thư giới thiệu",
       "Ưu tiên hiển thị với Nhà tuyển dụng",
-      "Mở khóa AI Sửa lỗi CV chi tiết",
+      "Xem điểm số độ khớp (100 lần/ngày)",
+      "AI Mentor gợi ý sửa câu văn CV (1 Credit/lần)",
       "Cấp 500 Credit AI / tháng"
     ],
     "is_active": true,

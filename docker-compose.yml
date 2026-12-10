@@ -1,0 +1,92 @@
+# Verisem backend with its own database and cache (P3, Group 2).
+#
+#   docker compose up -d --build                      # api on http://localhost:8000
+#   docker compose --profile seed run --rm seed       # once: load the newest backups/ snapshot
+#   docker compose logs -f scheduler
+#
+# Services: api (Uvicorn workers), scheduler (cron jobs, one process), mongo, redis.
+# Secrets and external services (Gemini, embedding endpoint, Cloudinary, Brevo, SePay, ...) come
+# from .env as in production; MONGO_URL and REDIS_URL are overridden to the local containers, so
+# nothing here writes to MongoDB Atlas. The embedding model is still the remote BGE-M3 endpoint
+# (COLAB_API_URL): a local inference container is future work.
+# The web app (Verisem-Web) runs with `npm run dev` and BACKEND_ORIGIN=http://localhost:8000.
+
+x-backend: &backend
+  build: .
+  image: verisem-backend
+  env_file:
+    - path: .env
+      required: false
+  environment: &backend-env
+    MONGO_URL: mongodb://mongo:27017/verisem
+    MONGO_DB_NAME: verisem
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      RUN_SCHEDULER: "false"            # the scheduler service below runs the cron jobs
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ping', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "app.scheduler"]
+
+  # Single-node replica set: payments and credit spending use multi-document transactions,
+  # which a standalone mongod refuses. The healthcheck initiates the set on first start and
+  # reports healthy only once this node is primary.
+  mongo:
+    image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"         # from the host: mongodb://127.0.0.1:27017/?directConnection=true
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # One-off: docker compose --profile seed run --rm seed [--force]
+  seed:
+    image: verisem-backend
+    build: .
+    profiles: ["seed"]
+    entrypoint: ["python", "scripts/restore_backup.py", "--mongo-url", "mongodb://mongo:27017/verisem"]
+    volumes:
+      - ./backups:/app/backups:ro       # backups/ is excluded from the image (.dockerignore)
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
