@@ -66,25 +66,34 @@ from app.middleware.rate_limit import login_failure_throttle, login_failure_emai
 logger = logging.getLogger(__name__)
 
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
-# Version of the Terms and Privacy Policy shown on the website (Verisem-Web locales/*/public_pages.json,
-# terms.hero.desc and privacy.hero.desc). Change it whenever either text changes.
+# Version of the Terms and Privacy Policy shown on the website (Verisem-Web locales/*/legal.json; the date is
+# in terms.hero.desc and privacy.hero.desc of public_pages.json). Change it whenever either text changes.
 TERMS_VERSION = "2026-12-30"
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
 LINKEDIN_CLIENT_SECRET = os.environ.get("LINKEDIN_CLIENT_SECRET", "")
 
+# Request flag -> (purpose stored on the user, needed to create the account)
+CONSENT_PURPOSES = {
+    "terms_accepted": ("terms", True),
+    "privacy_accepted": ("personal_data", True),
+    "ai_transfer_accepted": ("ai_transfer_abroad", True),  # asked of applicants only
+    "marketing_consent": ("marketing", False),
+}
+
 def consent_fields(req_data) -> dict:
-    """S1: proof of what the new user ticked at sign-up. A client that does not send the flags
-    (older web build) can still register: nothing is recorded, never a consent that was not given."""
-    if getattr(req_data, "terms_accepted", None) is False:
-        raise HTTPException(status_code=400, detail="Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư!")
+    """S1: proof of what the new user ticked at sign-up, one entry per purpose (Law 91/2025/QH15, art. 9).
+    A client that does not send a flag (older web build) can still register: nothing is recorded for
+    that purpose, never a consent that was not given."""
     now = datetime.now(timezone.utc)
-    fields = {}
-    if getattr(req_data, "terms_accepted", None):
-        fields.update({"terms_accepted_at": now, "terms_version": TERMS_VERSION})
-    marketing = getattr(req_data, "marketing_consent", None)
-    if marketing is not None:
-        fields.update({"marketing_consent": marketing, "marketing_consent_at": now})
-    return fields
+    consents = []
+    for flag, (purpose, required) in CONSENT_PURPOSES.items():
+        granted = getattr(req_data, flag, None)
+        if granted is None:
+            continue
+        if required and not granted:
+            raise HTTPException(status_code=400, detail="Vui lòng tích đủ các ô đồng ý bắt buộc để tạo tài khoản.")
+        consents.append({"purpose": purpose, "granted": granted, "version": TERMS_VERSION, "at": now})
+    return {"consents": consents} if consents else {}
 
 class AuthService:
     @staticmethod

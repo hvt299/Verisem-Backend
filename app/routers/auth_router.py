@@ -40,7 +40,9 @@ class RegisterRequest(UserCreate):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
-    terms_accepted: Optional[bool] = Field(default=None, description="Người dùng đã tick đồng ý Điều khoản và Chính sách; server lưu thời điểm và phiên bản.")
+    terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
+    privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
+    ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
     marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
     cf_turnstile_response: Optional[str] = Field(default=None, description="Token xác minh Cloudflare Turnstile")
 
@@ -112,7 +114,9 @@ class SocialAuthRequest(BaseModel):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
-    terms_accepted: Optional[bool] = Field(default=None, description="Người dùng đã tick đồng ý Điều khoản và Chính sách; server lưu thời điểm và phiên bản.")
+    terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
+    privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
+    ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
     marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
 
     @field_validator("industries")
