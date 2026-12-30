@@ -13,7 +13,7 @@ BASE = {"email": "consent@example.com", "full_name": "New User", "password": PAS
 
 @pytest.fixture(autouse=True)
 def no_email(monkeypatch):
-    monkeypatch.setattr(auth_service, "send_verification_email", lambda *a: None)
+    monkeypatch.setattr(auth_service, "send_verification_email", lambda *a, **kw: None)
 
 
 def _register(client, **extra):

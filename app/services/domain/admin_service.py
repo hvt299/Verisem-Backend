@@ -31,7 +31,7 @@ from app.services.storage_service import upload_file_to_cloudinary
 from app.services.domain.subscription_service import SubscriptionService, OWNER_COMPANY, OWNER_APPLICANT
 from app.services.nlp_engine import refresh_system_settings, initialize_skill_map
 from app.services import config_sync
-from app.services.email_service import send_ticket_reply_email
+from app.services.email_service import language_of, send_ticket_reply_email
 from app.database.config import db_instance
 
 
@@ -725,7 +725,8 @@ class AdminService:
                 name=ticket.get("full_name", "Khách hàng"),
                 ticket_subject=ticket.get("subject", "Không có tiêu đề"),
                 ticket_id=ticket_num,
-                reply_message=payload.reply_message
+                reply_message=payload.reply_message,
+                lang=await language_of(ticket.get("user_id"))
             )
         
         await log_action(

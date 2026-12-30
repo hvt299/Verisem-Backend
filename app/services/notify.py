@@ -35,15 +35,46 @@ async def notify(user_ids: Iterable, title: str, message: str, action_url: Optio
     return sent
 
 
+async def members_only(company_id: Optional[str], user_ids: Iterable) -> list:
+    """Of `user_ids`, those who still work for the company: a former member must not receive the
+    names of its candidates (L1)."""
+    from bson import ObjectId
+    from app.repositories.user_repository import UserRepository
+    ids = [i for i in dict.fromkeys(str(u) for u in user_ids if u) if ObjectId.is_valid(i)]
+    if not ids or not company_id:
+        return []
+    rows = await UserRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in ids]}, "company_id": company_id, "is_active": {"$ne": False},
+         "role": {"$in": [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]}},
+        projection={"_id": 1}, limit=0)
+    current = {r["id"] for r in rows}
+    return [i for i in ids if i in current]
+
+
 async def job_hr_ids(job: dict) -> list:
-    """The company's Owner(s) and the HR assigned to the job."""
+    """The company's Owner(s) and the HR assigned to the job, former members left out."""
     from app.repositories.user_repository import UserRepository
     owners = await UserRepository.find_many(
         {"company_id": job.get("company_id"), "role": UserRole.HR_OWNER.value, "is_active": {"$ne": False}},
         projection={"_id": 1}, limit=0,
     ) if job.get("company_id") else []
-    ids = [o["id"] for o in owners] + list(job.get("assigned_hr_ids") or [])
+    ids = [o["id"] for o in owners] + await members_only(job.get("company_id"), job.get("assigned_hr_ids") or [])
     return list(dict.fromkeys(i for i in ids if i))
+
+
+async def tell_followers(company: dict, job_id: str, title: str) -> int:
+    """U4: the people who follow the company hear of its new job."""
+    from bson import ObjectId
+    from app.repositories.user_interactions_repository import SavedCompanyRepository
+    from app.repositories.user_repository import UserRepository
+    rows = await SavedCompanyRepository.find_many({"company_id": company["id"]}, projection={"applicant_user_id": 1}, limit=0)
+    ids = [ObjectId(i) for i in {r.get("applicant_user_id") for r in rows} if ObjectId.is_valid(i or "")]
+    if not ids:
+        return 0
+    users = await UserRepository.find_many({"_id": {"$in": ids}, "role": UserRole.APPLICANT.value, "is_active": {"$ne": False}},
+                                           projection={"_id": 1}, limit=0)
+    return await notify([u["id"] for u in users], f"{company.get('name') or 'Công ty bạn theo dõi'} có việc mới", title,
+                        f"/jobs/{job_id}", to=NotificationActorType.APPLICANT.value, entity={"type": "job", "id": job_id})
 
 
 async def notify_admins(title: str, message: str, action_url: str, *, entity: Optional[dict] = None) -> int:

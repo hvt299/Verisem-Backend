@@ -19,7 +19,7 @@ from app.services.rescore_service import enqueue_rescore, rescore_job_applicatio
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
 from app.services import application_messages, candidate_export, cv_files, response_time
 from app.services.application_workflow import candidate_name
-from app.services.notify import notify
+from app.services.notify import notify, tell_followers
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
 from app.middleware.rate_limit import limiter, user_key, company_key
@@ -33,7 +33,9 @@ RICH_TEXT_JOB_FIELDS = ("description", "requirements", "benefits", "other_info")
 # Changing only these does not use an edit of max_job_edits and does not re-score (P3 3.5).
 # The deadline is not part of the AI scoring either: extending a job must stay possible after the
 # last edit of the plan, or an expired job could never be reopened.
-LABEL_ONLY_FIELDS = {"department_id", "is_hot", "deadline"}
+LABEL_ONLY_FIELDS = {"department_id", "is_hot", "deadline", "gender_requirement", "gender_reason", "screening_questions"}
+ANY_GENDER = "Không yêu cầu"
+MIN_GENDER_REASON = 10
 # _id breaks ties, so that the pages of the ranking never repeat or skip a candidate.
 RANKING_SORT = {"ai_score.total_score": -1, "_id": 1}
 
@@ -61,6 +63,52 @@ def _deadline_passed(deadline) -> bool:
     return deadline <= datetime.now(timezone.utc)
 
 
+def _check_job_input(job: dict, existing: Optional[dict] = None) -> None:
+    """L8: rules that only the web form checked, or nobody. Not in the schema: JobResponse shares it,
+    and an old job breaking a rule must still be readable. On an update a value left as it was is
+    accepted, so that the other fields of an expired job can be edited."""
+    old = existing or {}
+    salary = job.get("salary") or {}
+    low, high = salary.get("min_salary"), salary.get("max_salary")
+    if job.get("salary") != old.get("salary") or not existing:
+        if (low or 0) < 0 or (high or 0) < 0:
+            raise HTTPException(status_code=400, detail="Mức lương không được âm")
+        if low and high and low > high:
+            raise HTTPException(status_code=400, detail="Lương tối thiểu không được lớn hơn lương tối đa")
+    if job.get("headcount") is not None and job["headcount"] < 1 and job["headcount"] != old.get("headcount"):
+        raise HTTPException(status_code=400, detail="Số lượng tuyển phải từ 1 trở lên")
+    if _deadline_passed(job.get("deadline")) and _as_day(job["deadline"]) != _as_day(old.get("deadline")):
+        raise HTTPException(status_code=400, detail="Hạn nộp hồ sơ phải từ hôm nay trở đi")
+
+
+def _check_gender(job: dict) -> None:
+    """A job open to one gender only is discrimination unless the work itself requires it, so the
+    reason is mandatory and applicants can read it. The field takes no part in the scoring."""
+    if (job.get("gender_requirement") or ANY_GENDER) == ANY_GENDER:
+        job["gender_requirement"], job["gender_reason"] = ANY_GENDER, None
+        return
+    job["gender_reason"] = (job.get("gender_reason") or "").strip()
+    if len(job["gender_reason"]) < MIN_GENDER_REASON:
+        raise HTTPException(status_code=400, detail="Chỉ được yêu cầu giới tính khi công việc bắt buộc. Hãy ghi lý do "
+                                                    f"nghề nghiệp (từ {MIN_GENDER_REASON} ký tự) hoặc chọn \"Không yêu cầu\".")
+
+
+def _check_questions(job: dict) -> None:
+    asked = [q["question"].casefold() for q in job.get("screening_questions") or []]
+    if len(set(asked)) != len(asked):  # an answer is matched to its question by the text
+        raise HTTPException(status_code=400, detail="Có hai câu hỏi sàng lọc giống nhau. Hãy bỏ bớt một câu.")
+
+
+def _as_day(value):
+    """The deadline's day in Vietnam: the form sends the day back with another number of milliseconds."""
+    from app.services.application_workflow import VN_TZ
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not value:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).astimezone(VN_TZ).date()
+
+
 async def _active_job_limit_error(company_id: str) -> Optional[str]:
     """Why the company cannot have one more open job, or None."""
     max_active = (await get_company_plan_features(company_id)).get("max_active_jobs", 3)
@@ -75,12 +123,16 @@ async def _active_job_limit_error(company_id: str) -> Optional[str]:
 @router.post("", include_in_schema=False)
 @router.post("/")
 @limiter.limit("30/minute", key_func=user_key)
-async def create_job(request: Request, response: Response, job: JobCreateEnterprise, current_user: CurrentUser = Depends(require_hr)):
+async def create_job(request: Request, response: Response, job: JobCreateEnterprise, background_tasks: BackgroundTasks,
+                     current_user: CurrentUser = Depends(require_hr)):
     limit_error = await _active_job_limit_error(current_user.company_id)
     if limit_error:
         raise HTTPException(status_code=403, detail=limit_error)
     
     job_dict = job.model_dump()
+    _check_job_input(job_dict)
+    _check_gender(job_dict)
+    _check_questions(job_dict)
     for field in RICH_TEXT_JOB_FIELDS:
         job_dict[field] = sanitize_rich_html(job_dict.get(field))
 
@@ -126,6 +178,7 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
     })
     
     job_id = await JobRepository.create(job_dict)
+    background_tasks.add_task(tell_followers, company, job_id, job.title)
     return {"message": "Tạo chiến dịch thành công", "job_id": job_id, "semantic_ready": bool(jd_vector)}
 
 @router.get("/quota/active")
@@ -139,9 +192,12 @@ async def get_active_job_quota(current_user: CurrentUser = Depends(require_hr)):
 
 @router.get("", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)], include_in_schema=False)
 @router.get("/", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)])
-async def get_my_jobs(scope_filter: dict = Depends(get_job_scope_filter)):
+async def get_my_jobs(skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100),
+                      scope_filter: dict = Depends(get_job_scope_filter)):
+    """One page, newest first. The list stopped at 100 jobs without saying so (L3): the web app now
+    asks for the next page until one comes back shorter than `limit`."""
     # Plain queries instead of $lookup/let: same result, and testable on mongomock.
-    jobs = await JobRepository.find_many(dict(scope_filter), sort=[("created_at", -1)], limit=100)
+    jobs = await JobRepository.find_many(dict(scope_filter), sort=[("created_at", -1), ("_id", -1)], limit=limit, skip=skip)
     company_ids = {j.get("company_id") for j in jobs if ObjectId.is_valid(j.get("company_id") or "")}
     companies = await CompanyRepository.find_many(
         {"_id": {"$in": [ObjectId(c) for c in company_ids]}}, projection={"name": 1}, limit=0, include_deleted=True
@@ -210,10 +266,13 @@ async def update_job(
         raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
 
     features = await get_company_plan_features(current_user.company_id)
+    _check_job_input(update_data, existing_job)
     max_edits = features.get("max_job_edits", 5)
     current_edits = existing_job.get("edit_count", 0)
 
     update_data = job_update.model_dump()
+    _check_gender(update_data)
+    _check_questions(update_data)
     if current_user.role != UserRole.ADMIN and not features.get("can_customize_ai_weights", False):
         update_data["score_weights"] = existing_job.get("score_weights")  # P3 3.5: keep, never set
     # Không cho đổi công ty sở hữu job qua payload (chống chuyển job sang công ty khác)
@@ -310,6 +369,25 @@ async def update_job(
                    "của gói cước, điểm hiện tại của ứng viên được giữ nguyên.")
 
     return {"status": "success", "message": message + reopen_note, "rescore": mode}
+
+
+@router.get("/{job_id}/closing")
+async def closing_summary(job_id: str, current_user: CurrentUser = Depends(require_hr),
+                          scope_filter: dict = Depends(get_scope_filter)):
+    """What the "close this job" dialog shows (H3, U6): how many were hired, and which applicants
+    would be left without an answer. The web app answers them through /cv/applications/bulk-status."""
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
+    await ensure_job_manager(job_id, current_user)
+    by_status: dict = {}
+    for app in await ApplicationRepository.find_many({"job_id": job_id}, projection={"status": 1},
+                                                     sort=[("applied_at", 1), ("_id", 1)], limit=0):
+        by_status.setdefault(app.get("status") or "new", []).append(app["id"])
+    return {"status": "success", "data": {
+        "headcount": job.get("headcount"), "hired": len(by_status.get("hired", [])),
+        "waiting_ids": [i for s in response_time.WAITING_STATUSES for i in by_status.get(s, [])],
+        "in_progress": len(by_status.get("interview", [])) + len(by_status.get("offered", []))}}
 
 
 class JobStatusRequest(BaseModel):

@@ -1,6 +1,6 @@
 import asyncio
 from fastapi.concurrency import run_in_threadpool
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Request, Form, Response
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Request, Form, Query, Response
 
 from pydantic import BaseModel, Field
 from bson import ObjectId
@@ -11,6 +11,7 @@ from app.core.security import get_current_user, CurrentUser
 from app.database.config import Collections
 from app.repositories.applicant_profile_repository import ApplicantProfileRepository
 from app.schemas.common_schema import UserRole, JobStatus, ApplicationStatus, ApplicationSource, NotificationReadStatus, NotificationType, NotificationActorType, NotificationActionType, AuditAction
+from app.schemas.job_schema import MAX_SCREENING_QUESTIONS
 from app.schemas.user_interaction_schema import MatchingPreferencesCreate, MatchingPreferencesUpdate
 from app.repositories.job_repository import JobRepository
 from app.repositories.application_repository import ApplicationRepository
@@ -22,7 +23,7 @@ from app.repositories.subscription_plan_repository import SubscriptionPlanReposi
 from app.repositories.audit_repository import AuditRepository
 
 from app.services import application_messages, application_workflow, calendar_file, response_time
-from app.services.notify import job_hr_ids, notify
+from app.services.notify import job_hr_ids, members_only, notify
 from app.schemas.application_schema import InterviewReply, MessageCreate, OfferReply
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
@@ -133,8 +134,10 @@ MAX_REAPPLIES = 1
 
 
 @router.get("/my-applications")
-async def my_applications(current_applicant: CurrentUser = Depends(require_applicant)):
-    """The applicant's applications with job title, company name and interview rounds.
+async def my_applications(skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100),
+                          current_applicant: CurrentUser = Depends(require_applicant)):
+    """One page of the applicant's applications, newest first, with job title, company name and
+    interview rounds. The web app loads the next pages (L4: older ones were never shown).
 
     Plain queries instead of $lookup (P3 group 3): the rounds now live in the `interviews`
     collection. Only the fields in MY_APPLICATION_FIELDS leave the server: with a list of hidden
@@ -142,7 +145,7 @@ async def my_applications(current_applicant: CurrentUser = Depends(require_appli
     apps = await ApplicationRepository.find_many(
         {"applicant_user_id": current_applicant.id},
         projection={field: 1 for field in MY_APPLICATION_FIELDS},
-        sort=[("applied_at", -1)], limit=100,
+        sort=[("applied_at", -1), ("_id", -1)], limit=limit, skip=skip,
     )
     job_ids = [ObjectId(a["job_id"]) for a in apps if ObjectId.is_valid(a.get("job_id") or "")]
     company_ids = [ObjectId(a["company_id"]) for a in apps if ObjectId.is_valid(a.get("company_id") or "")]
@@ -381,7 +384,8 @@ async def answer_invitation(job_id: str, payload: InvitationReply, current_appli
     job = await JobRepository.get_by_id(job_id, include_deleted=True) or {"company_id": record.get("company_id")}
     from app.repositories.user_repository import UserRepository
     me = await UserRepository.get_by_id(current_applicant.id) or {}
-    await notify([invitation.get("invited_by_user_id"), *(job.get("assigned_hr_ids") or [])],
+    readers = [invitation.get("invited_by_user_id"), *(job.get("assigned_hr_ids") or [])]
+    await notify(await members_only(record.get("company_id"), readers) or await job_hr_ids(job),
                  "Ứng viên đồng ý cho liên hệ" if status == "contact_allowed" else "Ứng viên từ chối lời mời",
                  f"{me.get('full_name') or 'Ứng viên'}, tin '{job.get('title') or invitation.get('job_title')}'", "/hr/saved-profiles",
                  kind="success" if status == "contact_allowed" else "info",
@@ -437,9 +441,31 @@ async def delete_notification(
     except Exception:
         raise HTTPException(status_code=400, detail="ID thông báo không hợp lệ")
 
+class ScreeningAnswer(BaseModel):
+    question: str = Field(..., max_length=200)
+    answer: str = Field(default="", max_length=500)
+
 class ApplyJobRequest(BaseModel):
     cv_document_id: Optional[str] = Field(default=None, description="Để trống nếu muốn dùng CV Mặc định (1-Click Apply)")
     cover_letter_id: Optional[str] = Field(default=None, description="ID của Thư giới thiệu (Optional)")
+    answers: list[ScreeningAnswer] = Field(default=[], max_length=MAX_SCREENING_QUESTIONS)
+
+
+def _screening_answers(job: dict, answers: list[ScreeningAnswer]) -> list:
+    """The answers in the order of the job's questions, kept with the question as the applicant read
+    it: HR may change the questions later."""
+    given = {a.question.strip(): a.answer.strip() for a in answers}
+    out = []
+    for q in job.get("screening_questions") or []:
+        answer = given.get(q["question"], "")
+        if q.get("kind") == "yes_no" and answer and answer not in ("yes", "no"):
+            raise HTTPException(status_code=400, detail=f"Chọn Có hoặc Không cho câu: {q['question']}")
+        if q.get("required", True) and not answer:
+            raise HTTPException(status_code=400, detail=f"Hãy trả lời câu hỏi của nhà tuyển dụng: {q['question']}")
+        if answer:
+            out.append({"question": q["question"], "kind": q.get("kind") or "text", "answer": answer})
+    return out
+
 
 class SelfScoreRequest(BaseModel):
     cv_document_id: str
@@ -647,6 +673,8 @@ async def apply_to_job(
         if (earlier.get("reapplied_count") or 0) >= MAX_REAPPLIES:
             raise HTTPException(status_code=400, detail="Bạn đã rút hồ sơ và nộp lại vị trí này một lần nên không nộp thêm được.")
 
+    screening_answers = _screening_answers(job, payload.answers)
+
     # Validate Cover Letter ID nếu có truyền lên
     if payload.cover_letter_id:
         from app.repositories.cover_letter_repository import CoverLetterRepository
@@ -686,7 +714,8 @@ async def apply_to_job(
         "status": ApplicationStatus.NEW.value,
         "ai_score": scoring_result,
         "applied_at": datetime.now(timezone.utc),
-        "cover_letter_id": payload.cover_letter_id
+        "cover_letter_id": payload.cover_letter_id,
+        "screening_answers": screening_answers,
     }
     if earlier:  # sent again after a withdrawal: the same application, so HR sees one person once
         app_id, now = earlier["id"], app_record["applied_at"]

@@ -1,5 +1,5 @@
 import os
-from typing import List, Optional
+from typing import List, Literal, Optional
 import re
 from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
 from fastapi.responses import JSONResponse
@@ -40,6 +40,7 @@ class RegisterRequest(UserCreate):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    language: Optional[Literal["vi", "en"]] = Field(default=None, description="Ngôn ngữ đang chọn trên web, dùng cho email")
     terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
     privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
     ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
@@ -73,9 +74,12 @@ class ProfileUpdate(BaseModel):
     industry_specific_data: Optional[dict] = None
     external_cv_links: Optional[list[ExternalCVLinkDTO]] = None
     is_searchable: Optional[bool] = None
+    hidden_from_company_ids: Optional[List[str]] = Field(default=None, max_length=50, description="Công ty không được thấy tôi khi săn ứng viên")
+    job_alerts: Optional[bool] = Field(default=None, description="Nhận email việc phù hợp mỗi tuần")
     headline: Optional[str] = None
     expected_salary_min: Optional[int] = None
     expected_salary_max: Optional[int] = None
+    language: Optional[Literal["vi", "en"]] = None
 
 class PasswordChange(BaseModel):
     current_password: str
@@ -114,6 +118,7 @@ class SocialAuthRequest(BaseModel):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    language: Optional[Literal["vi", "en"]] = Field(default=None, description="Ngôn ngữ đang chọn trên web, dùng cho email")
     terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
     privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
     ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
@@ -239,6 +244,7 @@ async def get_current_user_profile(current_user: CurrentUser = Depends(get_curre
         "avatar_url": profile_data["avatar_url"],
         "role": profile_data["role"],
         "company_id": profile_data["company_id"],
+        "language": profile_data["language"],
     }
 
 @router.delete("/me/anonymize", status_code=200, tags=["Profile"])

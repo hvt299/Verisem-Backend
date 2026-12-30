@@ -35,7 +35,8 @@ def _aware(value):
     return None
 
 
-async def recommend(user_id: str, limit: int = 4) -> list:
+async def recommend(user_id: str, limit: int = 4, since: Optional[datetime] = None) -> list:
+    """`since`: only the jobs posted from that moment (weekly e-mail)."""
     cvs = await CVRepository.find_many({"owner_user_id": user_id}, projection={"extracted_skills": 1}, limit=0)
     skills = {s.lower() for cv in cvs for s in _skill_names(cv.get("extracted_skills"))}
     if not skills:
@@ -48,7 +49,8 @@ async def recommend(user_id: str, limit: int = 4) -> list:
 
     now = datetime.now(timezone.utc)
     jobs = await JobRepository.find_many(
-        {"status": JobStatus.OPEN.value, "$or": [{"deadline": None}, {"deadline": {"$gte": now}}]},
+        {"status": JobStatus.OPEN.value, "$or": [{"deadline": None}, {"deadline": {"$gte": now}}],
+         **({"created_at": {"$gte": since}} if since else {})},
         projection={"jd_vector_ref": 0, "jd_search_text": 0, "talent_discovery": 0},
         sort=[("created_at", -1)], limit=SCAN_LIMIT)
     applied = set(await ApplicationRepository.distinct("job_id", {"applicant_user_id": user_id}))

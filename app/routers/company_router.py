@@ -4,14 +4,15 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body, Query
 from datetime import datetime, timedelta, timezone
 
-from app.core.security import CurrentUser, require_hr, encode_token, TOKEN_INVITE
+from app.core.security import CurrentUser, get_current_user, get_current_user_optional, require_hr, encode_token, TOKEN_INVITE
 from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
 from app.services.audit_service import log_action
-from app.services.notify import notify_admins
+from app.services.company_members import accept_invitation, invitation_state, invite_block, release_member, tell_owners_what_is_left
+from app.services.notify import notify, notify_admins
 from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
-from app.services.email_service import send_hr_invite_email
+from app.services.email_service import email_language, send_hr_invite_email
 from app.services.analytics_service import AnalyticsService
 from app.repositories.user_repository import UserRepository
 from app.repositories.company_repository import CompanyRepository
@@ -22,7 +23,7 @@ from app.middleware.subscription import require_tier
 from app.middleware.rate_limit import limiter, company_key
 from app.core.html_sanitizer import sanitize_rich_html
 from fastapi import Request, Response
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from bson import ObjectId
 
 router = APIRouter(prefix="/api/v1/companies", tags=["Company & HR Management"])
@@ -273,8 +274,9 @@ async def invite_hr_member(
     
     safe_email = str(payload.email).strip()
     existing_user = await UserRepository.find_one({"email": safe_email})
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Email này đã có tài khoản trên hệ thống")
+    block = invite_block(existing_user, current_user.company_id)
+    if block:
+        raise HTTPException(status_code=400, detail=block)
         
     invite_token = encode_token(
         TOKEN_INVITE,
@@ -293,10 +295,41 @@ async def invite_hr_member(
         to=safe_email, 
         inviter_name=user.get("full_name", "Quản lý"), 
         company_name=company.get("name", "Công ty"), 
-        token=invite_token
+        token=invite_token,
+        lang=email_language(existing_user or user),
     )
+    if existing_user:  # already on Verisem: also shown in the app; nothing changes until they accept
+        await notify([existing_user["id"]], "Lời mời làm nhân sự tuyển dụng",
+                     f"{company.get('name') or 'Một công ty'} mời bạn vào nhóm tuyển dụng. Lời mời hết hạn sau 7 ngày.",
+                     f"/invite?token={invite_token}", to="applicant", sender_id=current_user.id, sender="hr_user",
+                     entity={"type": "company", "id": current_user.company_id})
     
     return {"status": "success", "message": f"Đã gửi thư mời thành công đến {safe_email}"}
+
+
+class InviteTokenBody(BaseModel):
+    token: str = Field(..., max_length=4000)
+
+
+@router.post("/invite/preview")
+@limiter.limit("30/minute")
+async def preview_invitation(request: Request, response: Response, payload: InviteTokenBody,
+                             current_user: Optional[CurrentUser] = Depends(get_current_user_optional)):
+    """What the /invite page shows before anything changes. POST keeps the token out of access logs."""
+    return await invitation_state(payload.token, current_user)
+
+
+@router.post("/invite/accept")
+@limiter.limit("10/minute")
+async def accept_company_invitation(request: Request, response: Response, payload: InviteTokenBody,
+                                    current_user: CurrentUser = Depends(get_current_user)):
+    """An existing applicant joins the company as HR Member (L2). The account changes role, so the
+    web page asks first; the session is renewed because the role is inside the token."""
+    from app.routers.auth_router import set_auth_cookie
+    result = await accept_invitation(payload.token, current_user)
+    set_auth_cookie(response, result.pop("access_token"))
+    return result
+
 
 @router.get("/export/candidates", dependencies=[Depends(require_tier("can_export_analytics"))])
 async def export_company_candidates(current_user: CurrentUser = Depends(require_hr)):
@@ -379,7 +412,7 @@ async def get_public_companies(
         limit_val = page_size_int or 20
         skip_val = (page_val - 1) * limit_val
         total = await db[Collections.COMPANIES].count_documents(query)
-        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1), ("_id", 1)]).skip(skip_val).limit(limit_val)
         companies = await cursor.to_list(limit_val)
     else:
         page_val = None
@@ -633,6 +666,8 @@ async def remove_member(
         "department_id": None,
         "department_roles": [],
         "role": UserRole.APPLICANT.value,
+        # An invitation sent before this moment can no longer be used to come back.
+        "company_left": {"company_id": current_user.company_id, "at": datetime.now(timezone.utc)},
         "updated_at": datetime.now(timezone.utc),
     })
     await log_action(
@@ -642,4 +677,6 @@ async def remove_member(
         before_state={"company_id": target_user.get("company_id"), "role": target_user.get("role")},
         after_state={"company_id": None, "role": UserRole.APPLICANT.value}
     )
-    return {"status": "success", "message": "Đã xóa thành viên khỏi công ty"}
+    left = await release_member(user_id, current_user.company_id)
+    await tell_owners_what_is_left(current_user.company_id, target_user.get("full_name") or "Thành viên", left)
+    return {"status": "success", "message": "Đã xóa thành viên khỏi công ty", **left}

@@ -28,9 +28,9 @@ from app.core.errors import INTERNAL_ERROR_DETAIL
 from app.middleware.rate_limit import limiter, user_key
 from app.middleware.subscription import get_action_cost, require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
-from app.services.email_service import send_interview_email, send_notification_email
+from app.services.email_service import language_of, send_interview_email, send_notification_email
 from app.services.llm_service import generate_interview_questions
-from app.services import application_messages, application_workflow, calendar_file, cv_files, talent_pool_service
+from app.services import application_messages, application_workflow, calendar_file, cv_files, cv_versions, talent_pool_service
 from app.services.notify import job_hr_ids, notify
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,16 @@ def get_notification_content(status: str, job_title: str):
     }
     
     return status_map.get(status, ("Cập nhật trạng thái", f"Trạng thái hồ sơ của bạn cho vị trí '{job_title}' đã được cập nhật thành '{application_workflow.STATUS_LABELS.get(status, status)}'.", NotificationType.INFO.value))
+
+
+# The same results in English, for the e-mail only: in-app notifications are still Vietnamese (L9).
+RESULT_EMAIL_EN = {
+    ApplicationStatus.OFFERED.value: "Congratulations! The employer would like to offer you the '{job}' position. "
+                                     "Please see the details and answer in My applications.",
+    ApplicationStatus.HIRED.value: "Congratulations! You have been hired for the '{job}' position. Welcome to the team.",
+    ApplicationStatus.REJECTED.value: "Thank you for your interest in the '{job}' position. Unfortunately, "
+                                      "we will not be moving forward with your application this time.",
+}
 
 
 async def monthly_parse_quota(current_user: CurrentUser = Depends(require_hr)) -> None:
@@ -104,14 +114,20 @@ async def upload_cv_to_pool(
     
     if candidate_email:
         existing_cv = await CVRepository.find_one({"company_id": current_user.company_id, "candidate_info.email": candidate_email})
-        if existing_cv:
+    else:
+        existing_cv = None
+    if existing_cv:
+        same_text = " ".join(raw_text.split()) == " ".join((existing_cv.get("raw_text") or "").split())
+        scope = await get_cv_scope_filter(current_user)
+        may_replace = not same_text and bool(await CVRepository.find_one({**scope, "_id": ObjectId(existing_cv["id"])}))
+        if not may_replace:
             return {
-                "message": "CV đã tồn tại trong Kho hồ sơ của công ty",
+                "message": "CV này giống bản đang có trong Kho hồ sơ" if same_text else "Ứng viên này đã có CV trong Kho hồ sơ của công ty",
                 "cv_id": str(existing_cv.get("id")),
                 "candidate_email": candidate_email,
                 "is_existing": True
             }
-        
+
     file_url = await upload_file_to_cloudinary(content, file.filename, private=True)  # SEC-06
     
     pool_record = {
@@ -143,6 +159,15 @@ async def upload_cv_to_pool(
         "company_id": current_user.company_id,
         "created_at": datetime.now(timezone.utc)
     }
+
+    if existing_cv:  # L7: ask "replace with the newer one?" instead of dropping the file
+        return {
+            "message": "Ứng viên này đã có CV trong Kho hồ sơ. Thay bằng bản mới?",
+            "cv_id": existing_cv["id"], "candidate_email": candidate_email, "is_existing": True,
+            "pending_cv_id": await cv_versions.save_pending(existing_cv, pool_record),
+            "existing": {"full_name": (existing_cv.get("candidate_info") or {}).get("full_name"),
+                         "filename": existing_cv.get("filename"), "created_at": existing_cv.get("created_at")},
+        }
 
     cv_id = await CVRepository.create(pool_record)
 
@@ -228,7 +253,7 @@ async def map_cv_to_job(
 def _same_person(cv_id: str, cv_record: dict) -> list:
     """An application of the same person: same CV, or (for an applicant's CV) the same applicant
     applied to the job with another CV."""
-    same = [{"cv_snapshot.cv_document_id": cv_id}]
+    same = [{"cv_snapshot.cv_document_id": {"$in": cv_versions.version_ids({**cv_record, "id": cv_id})}}]
     uid = cv_record.get("_pool_applicant_user_id")
     if uid:
         same += [{"applicant_user_id": uid}, {"sourced_from_applicant_user_id": uid}]
@@ -262,6 +287,22 @@ async def _score_and_create_application(cv_id, cv_record, jd_data, job_id, curre
     }
     app_id = await ApplicationRepository.create(application_record)
     return app_id, scoring_result
+
+class NewVersionAnswer(BaseModel):
+    pending_cv_id: str
+    replace: bool
+
+
+@router.post("/pool/new-version")
+@limiter.limit("60/minute", key_func=user_key)
+async def answer_new_version(request: Request, response: Response, payload: NewVersionAnswer,
+                             current_user: CurrentUser = Depends(require_hr)):
+    """HR's answer to "Thay bằng bản mới?" after uploading a CV of someone already in the pool."""
+    cv_id = await cv_versions.answer(payload.pending_cv_id, payload.replace, await get_cv_scope_filter(current_user),
+                                     current_user.id, current_user.company_id)
+    return {"status": "success", "cv_id": cv_id,
+            "message": "Đã thay bằng bản mới, bản cũ được giữ trong lịch sử" if payload.replace else "Đã giữ bản cũ"}
+
 
 @router.post("/map-batch")
 @limiter.limit("30/minute", key_func=user_key)
@@ -474,21 +515,23 @@ async def _tell_candidate(app: dict, status: str, update: ApplicationUpdate, use
         company = await CompanyRepository.get_by_id(app["company_id"]) or {}
         company_name = company.get("name") or "Công ty của chúng tôi"
         name = application_workflow.candidate_name(app)
+        lang = await language_of(applicant_id)
         if round_id:
             from app.repositories.interview_repository import InterviewRepository
             schedule = update.interview_schedule
             round_doc = await InterviewRepository.get_by_id(round_id)
             send_interview_email(
                 background_tasks=background_tasks, to=email, name=name, job_title=job_title, company_name=company_name,
-                interview_time=application_workflow.format_vn(application_workflow.as_utc(schedule.scheduled_time)),
+                interview_time=application_workflow.format_vn(application_workflow.as_utc(schedule.scheduled_time), lang),
                 location=schedule.location or "Online", meeting_link=schedule.meeting_link,
                 custom_message=schedule.message, has_account=bool(applicant_id),
-                calendar=calendar_file.interview_ics(round_doc, job_title, company_name))
+                calendar=calendar_file.interview_ics(round_doc, job_title, company_name), lang=lang)
         elif status in (ApplicationStatus.REJECTED.value, ApplicationStatus.OFFERED.value, ApplicationStatus.HIRED.value):
             send_notification_email(
                 background_tasks, to=email, name=name, job_title=job_title, company_name=company_name,
-                status_label=application_workflow.STATUS_LABELS[status], message=custom or text,
-                has_account=bool(applicant_id))
+                status_label=(application_workflow.STATUS_LABELS_EN if lang == "en" else application_workflow.STATUS_LABELS)[status],
+                message=custom or (RESULT_EMAIL_EN[status].format(job=job_title) if lang == "en" else text),
+                has_account=bool(applicant_id), lang=lang)
 
     if applicant_id:
         await notify([applicant_id], title, f"{text} Lời nhắn: {custom}" if custom else text, "/applicant/my-applications",
@@ -630,9 +673,11 @@ async def send_message(request: Request, response: Response, app_id: str, payloa
                  sender_id=current_user.id, sender=NotificationActorType.HR_USER.value,
                  entity={"type": "application", "id": app_id})
     if _candidate_email(app) and not already_waiting:  # one e-mail until the applicant reads the thread
+        lang = await language_of(app["applicant_user_id"])
         send_notification_email(
             background_tasks, to=_candidate_email(app), name=application_workflow.candidate_name(app), job_title=job_title,
-            company_name=company_name, status_label="Tin nhắn mới từ nhà tuyển dụng", message=payload.text.strip())
+            company_name=company_name, message=payload.text.strip(), lang=lang,
+            status_label="New message from the employer" if lang == "en" else "Tin nhắn mới từ nhà tuyển dụng")
     return {"status": "success", "message": "Đã gửi tin nhắn"}
 
 
@@ -679,7 +724,7 @@ async def _pool_cv_delete_block(cv_id: str, current_user: CurrentUser, scope_fil
 
     if cv.get("uploaded_by_user_id") != current_user.id:
         return None, (403, "HR Member chỉ được xóa CV do chính mình tải lên")
-    job_ids = await ApplicationRepository.distinct("job_id", {"cv_snapshot.cv_document_id": cv_id})
+    job_ids = await ApplicationRepository.distinct("job_id", {"cv_snapshot.cv_document_id": {"$in": cv_versions.version_ids(cv)}})
     valid_ids = [ObjectId(j) for j in job_ids if j and ObjectId.is_valid(j)]
     if valid_ids:
         foreign = await JobRepository.count_documents({"_id": {"$in": valid_ids}, "assigned_hr_ids": {"$ne": current_user.id}})
@@ -692,8 +737,11 @@ async def _delete_pool_cv(cv: dict, scope_filter: dict) -> None:
     cv_id = str(cv.get("id") or cv.get("_id"))
     if cv.get("file_url"):
         await delete_file_from_cloudinary(cv["file_url"])
+    for version in cv.get("previous_versions") or []:
+        if version.get("file_url"):
+            await delete_file_from_cloudinary(version["file_url"])
     await CVRepository.delete(cv_id, scope_filter)
-    await ApplicationRepository.delete_many({"cv_snapshot.cv_document_id": cv_id})
+    await ApplicationRepository.delete_many({"cv_snapshot.cv_document_id": {"$in": cv_versions.version_ids(cv)}})
 
 
 @router.delete("/{cv_id}", dependencies=[Depends(require_hr_or_admin)])
@@ -980,7 +1028,7 @@ async def _hunted_target(applicant_user_id: str, company_id: str) -> dict:
     """An applicant that may be saved or invited: a searchable profile, or someone who already
     applied to one of the company's jobs."""
     from app.services import talent_discovery_service as tds
-    found = await tds.searchable_applicant(applicant_user_id)
+    found = await tds.searchable_applicant(applicant_user_id, company_id)
     if found:
         return found
     if ObjectId.is_valid(applicant_user_id or "") and await ApplicationRepository.find_one(
@@ -1006,13 +1054,6 @@ async def _match_snapshot(job_id: Optional[str], applicant_user_id: str, company
     return {"job_id": job_id, "job_title": job.get("title"), "at": job["talent_discovery"].get("generated_at"),
             **{k: found.get(k) for k in ("total_score", "matched_skills", "missing_skills", "years_of_experience",
                                          "education_level", "location")}}
-
-
-def contact_answer(invitations: list) -> Optional[dict]:
-    """The applicant's latest answer to this company's invitations; it decides whether HR sees the
-    contact details, so declining later takes them back."""
-    answers = [i["response"] for i in invitations or [] if (i.get("response") or {}).get("at")]
-    return max(answers, key=lambda a: a["at"], default=None)
 
 
 @router.post("/talent-pool/bookmark")
@@ -1081,7 +1122,7 @@ async def get_bookmarked_candidates(current_user: CurrentUser = Depends(require_
             continue
         profile = profiles.get(uid) or {}
         has_applied = uid in applied
-        answer = contact_answer(r.get("invitations")) or {}
+        answer = tds.contact_answer(r.get("invitations")) or {}
         agreed = answer.get("status") == "contact_allowed"
         show_contact = has_applied or agreed
         cv = await CVRepository.find_one({"_id": ObjectId(answer["cv_id"]), "owner_user_id": uid}) \
@@ -1089,11 +1130,12 @@ async def get_bookmarked_candidates(current_user: CurrentUser = Depends(require_
         result.append({
             "id": r["id"],
             "applicant_user_id": uid,
-            "full_name": user.get("full_name"),
+            "full_name": user.get("full_name") if show_contact else tds.short_name(user.get("full_name")),
             "headline": profile.get("headline"),
             "expected_salary_min": profile.get("expected_salary_min"),
             "expected_salary_max": profile.get("expected_salary_max"),
-            "is_searchable": bool(profile.get("is_searchable")),
+            "is_searchable": bool(profile.get("is_searchable"))
+            and current_user.company_id not in (profile.get("hidden_from_company_ids") or []),
             "has_pro_badge": uid in badges,
             "has_applied": has_applied,
             "contact_allowed": agreed,
@@ -1239,7 +1281,8 @@ async def invite_candidate_to_apply(
                  entity={"type": "job", "id": payload.job_id},
                  payload={"job_id": payload.job_id, "company_name": company_name})
     if target.get("email"):
-        from app.services.email_service import send_job_invitation_email
+        from app.services.email_service import email_language, send_job_invitation_email
         send_job_invitation_email(background_tasks, to=target["email"], name=target.get("full_name") or "bạn",
-                                  job_title=job.get("title") or "", company_name=company_name, custom_message=message)
+                                  job_title=job.get("title") or "", company_name=company_name, custom_message=message,
+                                  lang=email_language(target))
     return {"status": "success", "message": "Đã gửi lời mời ứng tuyển"}

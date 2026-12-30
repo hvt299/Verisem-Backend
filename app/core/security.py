@@ -267,7 +267,9 @@ async def get_cv_scope_filter(current_user: CurrentUser = Depends(get_current_us
         "cv_snapshot.cv_document_id", {"company_id": current_user.company_id, "job_id": {"$in": job_ids}}
     ) if job_ids else []
     object_ids = [ObjectId(c) for c in cv_ids if c and ObjectId.is_valid(c)]
-    scope["$or"] = [{"uploaded_by_user_id": current_user.id}, {"_id": {"$in": object_ids}}]
+    scope["$or"] = [{"uploaded_by_user_id": current_user.id}, {"_id": {"$in": object_ids}},
+                    # a newer version of a CV placed in one of their jobs (L7)
+                    {"previous_versions.cv_id": {"$in": [str(o) for o in object_ids]}}]
     return scope
 
 

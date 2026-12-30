@@ -56,7 +56,7 @@ from app.repositories.cv_repository import CVRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.services.audit_service import log_action
-from app.services.email_service import send_verification_email, send_reset_password_email
+from app.services.email_service import email_language, send_verification_email, send_reset_password_email
 from app.core.security import (
     get_password_hash, verify_password, create_access_token, build_token_payload,
     encode_token, decode_token, revoke_user_tokens, TOKEN_EMAIL_VERIFY, TOKEN_INVITE,
@@ -150,6 +150,9 @@ class AuthService:
                     "original_avatar_url": AuthService._make_avatar_url(payload.full_name),
                     "role": token_data.get("role", UserRole.HR_MEMBER.value),
                     "company_id": token_data.get("company_id"),
+                    "department_id": token_data.get("department_id"),
+                    "department_roles": token_data.get("department_roles") or [],
+                    "language": payload.language,
                     "is_verified": True,
                     "created_at": datetime.now(timezone.utc),
                     **consents,
@@ -179,6 +182,7 @@ class AuthService:
             "avatar_url": AuthService._make_avatar_url(payload.full_name),
             "role": payload.role.value,
             "company_id": company_id,
+            "language": payload.language,
             "is_verified": False,
             "created_at": datetime.now(timezone.utc),
             **consents,
@@ -191,7 +195,7 @@ class AuthService:
             await SubscriptionService.grant_free_credits(OWNER_APPLICANT, str(user_id))
 
         verify_token = encode_token(TOKEN_EMAIL_VERIFY, {"sub": str(user_id)}, timedelta(days=1))
-        send_verification_email(background_tasks, payload.email, payload.full_name, verify_token)
+        send_verification_email(background_tasks, payload.email, payload.full_name, verify_token, lang=payload.language or "vi")
         return {"status": "success", "message": "Đăng ký thành công! Vui lòng kiểm tra email."}
 
     @staticmethod
@@ -229,7 +233,7 @@ class AuthService:
             for app in apps:
                 update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
                                    "applicant_anonymized_at": now, "updated_at": now},
-                          "$unset": {"messages": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
+                          "$unset": {"messages": "", "screening_answers": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
                 if app.get("status") in open_statuses:
                     update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
                     update["$push"] = {"status_history": {"from_status": app.get("status"),
@@ -298,6 +302,10 @@ class AuthService:
             await AuthService.erase_applicant_files(current_user.id)
             from app.services.company_review_service import remove_reviews_of
             await remove_reviews_of(current_user.id)
+        if user.get("role") == UserRole.HR_MEMBER.value and user.get("company_id"):
+            from app.services.company_members import release_member, tell_owners_what_is_left
+            left = await release_member(current_user.id, user["company_id"])
+            await tell_owners_what_is_left(user["company_id"], user.get("full_name") or "Thành viên", left)
         await RefreshTokenRepository.delete_many({"user_id": current_user.id})
         await log_action(actor_id=current_user.id, actor_role=user.get("role"), action=AuditAction.USER_ANONYMIZED, target_type="user", target_id=current_user.id, note="Xóa ẩn danh")
         return {"status": "success", "message": "Xóa và ẩn danh thành công."}
@@ -338,7 +346,7 @@ class AuthService:
             "reset_password_expires": datetime.now(timezone.utc) + timedelta(minutes=15)
         })
 
-        send_reset_password_email(background_tasks, user["email"], user["full_name"], reset_token)
+        send_reset_password_email(background_tasks, user["email"], user["full_name"], reset_token, lang=email_language(user))
         return {"message": msg}
 
     @staticmethod
@@ -366,7 +374,7 @@ class AuthService:
 
         if not user:
             consents = consent_fields(social_request)
-            company_id = None
+            company_id, department = None, {}
             assigned_role = social_request.role
 
             if social_request.invite_token:
@@ -376,6 +384,8 @@ class AuthService:
                         raise HTTPException(status_code=400, detail="Email tài khoản xã hội không khớp với email được mời!")
                     assigned_role = token_data.get("role", UserRole.HR_MEMBER.value)
                     company_id = token_data.get("company_id")
+                    department = {"department_id": token_data.get("department_id"),
+                                  "department_roles": token_data.get("department_roles") or []}
                 except jwt.PyJWTError:
                     raise HTTPException(status_code=400, detail="Link mời không hợp lệ hoặc đã hết hạn.")
             else:
@@ -406,8 +416,10 @@ class AuthService:
                 "original_avatar_url": final_avatar,
                 "role": role_val,
                 "company_id": company_id,
+                "language": social_request.language,
                 "is_verified": True,
                 "created_at": datetime.now(timezone.utc),
+                **department,
                 **consents,
             }
             user_id = await UserRepository.create(new_user)
@@ -421,16 +433,9 @@ class AuthService:
             user = await UserRepository.get_by_id(user_id)
 
         else:
+            # An invitation is accepted on the /invite page (company_members.accept_invitation): signing in
+            # used to change the role and the company at once, without asking, even of another company's HR.
             update_fields = {}
-            if social_request.invite_token:
-                try:
-                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
-                    if token_data.get("email") == email:
-                        update_fields["role"] = token_data.get("role", UserRole.HR_MEMBER.value)
-                        update_fields["company_id"] = token_data.get("company_id")
-                except jwt.PyJWTError:
-                    pass
-
             if not user.get("is_verified", False):
                 update_fields["is_verified"] = True
 
@@ -540,6 +545,9 @@ class AuthService:
         profile = {}
         if user.get("role") == UserRole.APPLICANT.value:
             profile = await ApplicantProfileRepository.get_by_user_id(user_id) or {}
+        hidden_ids = [ObjectId(i) for i in profile.get("hidden_from_company_ids") or [] if ObjectId.is_valid(i)]
+        hidden_from = [{"id": c["id"], "name": c.get("name")} for c in await CompanyRepository.find_many(
+            {"_id": {"$in": hidden_ids}}, projection={"name": 1}, limit=0)] if hidden_ids else []
 
         return {
             "id": user_id,
@@ -557,9 +565,12 @@ class AuthService:
             "expected_salary_max": profile.get("expected_salary_max"),
             # "Cho nhà tuyển dụng tìm thấy tôi" (talent discovery, P3 group 3); off unless turned on
             "is_searchable": bool(profile.get("is_searchable", False)),
+            "hidden_from_companies": hidden_from,
+            "job_alerts": bool(profile.get("job_alerts", False)),
             "avatar_url": user.get("avatar_url", ""),
             "role": user.get("role"),
             "company_id": user.get("company_id"),
+            "language": user.get("language"),
         }
 
     @staticmethod
@@ -569,7 +580,7 @@ class AuthService:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
         user_update = {}
-        for field in ("full_name", "phone", "bio", "job_title_internal", "extension_phone"):
+        for field in ("full_name", "phone", "bio", "job_title_internal", "extension_phone", "language"):
             value = getattr(profile_data, field, None)
             if value is not None:
                 user_update[field] = value
@@ -585,11 +596,17 @@ class AuthService:
 
         if user.get("role") == UserRole.APPLICANT.value:
             profile_update = {}
-            for field in ("linkedin", "portfolio", "industry_specific_data", "headline", "expected_salary_min", "expected_salary_max", "is_searchable"):
+            for field in ("linkedin", "portfolio", "industry_specific_data", "headline", "expected_salary_min", "expected_salary_max", "is_searchable", "job_alerts"):
                 value = getattr(profile_data, field, None)
                 if value is not None:
                     profile_update[field] = value
                     
+            hidden = getattr(profile_data, "hidden_from_company_ids", None)
+            if hidden is not None:
+                known = await CompanyRepository.find_many(
+                    {"_id": {"$in": [ObjectId(i) for i in hidden if ObjectId.is_valid(i)]}}, projection={"_id": 1}, limit=0)
+                profile_update["hidden_from_company_ids"] = [c["id"] for c in known]
+
             if profile_data.external_cv_links is not None:
                 profile_update["external_cv_links"] = [link.model_dump() for link in profile_data.external_cv_links]
             if profile_data.current_location is not None:

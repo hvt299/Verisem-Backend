@@ -344,6 +344,29 @@ class AnalyticsService:
             }
         }
     
+    @staticmethod
+    async def _time_to_hire(job_ids: list) -> list:
+        """Average days from applying to the change to "hired", per month of hiring (Vietnam time).
+        It used updated_at, which every later edit moves, and mixed the same month of two years (L6)."""
+        from app.services.application_workflow import VN_TZ
+        aware = lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # noqa: E731
+        months: Dict[tuple, list] = {}
+        for app in await ApplicationRepository.find_many(
+                {"job_id": {"$in": job_ids}, "status": ApplicationStatus.HIRED.value},
+                projection={"applied_at": 1, "status_history.to_status": 1, "status_history.changed_at": 1}, limit=0):
+            hired = [h["changed_at"] for h in app.get("status_history") or []
+                     if h.get("to_status") == ApplicationStatus.HIRED.value and h.get("changed_at")]
+            # No recorded date (imported data): left out, a guess would distort the average.
+            if not hired or not app.get("applied_at"):
+                continue
+            at = aware(hired[-1])
+            days = (at - aware(app["applied_at"])).total_seconds() / 86400
+            if days >= 0:
+                local = at.astimezone(VN_TZ)
+                months.setdefault((local.year, local.month), []).append(days)
+        return [{"date": f"Tháng {month:02d}/{year}", "days": round(sum(v) / len(v), 1)}
+                for (year, month), v in sorted(months.items())]
+
     @classmethod
     async def get_company_pro_analytics(cls, company_id: str, days: int = 30) -> Dict[str, Any]:
         company = await CompanyRepository.get_by_id(company_id)
@@ -600,103 +623,7 @@ class AnalyticsService:
             })
 
         # 8. Real Time to Hire (days)
-        time_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "status": ApplicationStatus.HIRED.value}},
-            {"$project": {
-                "month": {"$dateToString": {"format": "%m", "date": "$applied_at"}},
-                "diff_ms": {"$subtract": ["$updated_at", "$applied_at"]}
-            }},
-            {"$group": {
-                "_id": "$month",
-                "avg_ms": {"$avg": "$diff_ms"}
-            }},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_time = await ApplicationRepository.aggregate_applications(time_pipeline)
-        time_to_hire = []
-        for item in raw_time:
-            days = item["avg_ms"] / (1000 * 60 * 60 * 24) if item["avg_ms"] else 0
-            month_str = item.get("_id")
-            if month_str:
-                time_to_hire.append({"date": f"Tháng {month_str}", "days": round(days, 1)})
-
-        # 9. Real Knockout Analysis
-        knockout_pipeline = [
-            {"$match": {"company_id": company_id, "status": ApplicationStatus.REJECTED.value, "deleted_at": None}},
-            {"$unwind": {"path": "$ai_score.skill_details", "preserveNullAndEmptyArrays": False}},
-            {"$match": {"ai_score.skill_details.matched": False}},
-            {"$group": {"_id": "$ai_score.skill_details.skill", "count": {"$sum": 1}}},
-            {"$sort": {"count": -1}},
-            {"$limit": 5}
-        ]
-        knockout_results = await ApplicationRepository.aggregate_applications(knockout_pipeline)
-        knockout_analysis = []
-        colors = ["var(--color-rose-500)", "var(--color-orange-500)", "var(--color-warning-500)", "var(--color-amber-500)", "var(--color-yellow-500)"]
-        for i, k in enumerate(knockout_results):
-            if k["_id"]:
-                knockout_analysis.append({
-                    "name": k["_id"],
-                    "value": k["count"],
-                    "color": colors[i % len(colors)]
-                })
-
-        
-        # Experience Distribution (Moved from Dashboard)
-        exp_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
-            {"$group": {"_id": "$cv_snapshot.years_of_experience", "count": {"$sum": 1}}},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_exp = await ApplicationRepository.aggregate_applications(exp_pipeline)
-        exp_chart = []
-        colors = ["var(--color-slate-400)", "var(--color-primary-500)", "var(--color-info-500)", "var(--color-warning-500)", "var(--color-success-500)"]
-        for idx, item in enumerate(raw_exp):
-            val = item.get("_id") or 0
-            label = "Mới tốt nghiệp" if val == 0 else f"{val} năm kinh nghiệm"
-            exp_chart.append({"name": label, "value": item["count"], "color": colors[idx % len(colors)]})
-
-        # 7. Real Source ROI
-        source_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None}},
-            {"$group": {
-                "_id": "$source", 
-                "value": {"$sum": 1}, 
-                "hired": {"$sum": {"$cond": [{"$eq": ["$status", ApplicationStatus.HIRED.value]}, 1, 0]}}
-            }},
-            {"$sort": {"value": -1}}
-        ]
-        raw_source = await ApplicationRepository.aggregate_applications(source_pipeline)
-        source_roi = []
-        source_colors = ["var(--color-primary-500)", "var(--color-info-500)", "var(--color-success-500)", "var(--color-warning-500)", "var(--color-slate-400)"]
-        for idx, item in enumerate(raw_source):
-            src_val = item.get("_id") or "Khác"
-            source_roi.append({
-                "name": src_val.capitalize() if isinstance(src_val, str) else src_val,
-                "value": item["value"],
-                "hired": item["hired"],
-                "color": source_colors[idx % len(source_colors)]
-            })
-
-        # 8. Real Time to Hire (days)
-        time_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "status": ApplicationStatus.HIRED.value}},
-            {"$project": {
-                "month": {"$dateToString": {"format": "%m", "date": "$applied_at"}},
-                "diff_ms": {"$subtract": ["$updated_at", "$applied_at"]}
-            }},
-            {"$group": {
-                "_id": "$month",
-                "avg_ms": {"$avg": "$diff_ms"}
-            }},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_time = await ApplicationRepository.aggregate_applications(time_pipeline)
-        time_to_hire = []
-        for item in raw_time:
-            days = item["avg_ms"] / (1000 * 60 * 60 * 24) if item["avg_ms"] else 0
-            month_str = item.get("_id")
-            if month_str:
-                time_to_hire.append({"date": f"Tháng {month_str}", "days": round(days, 1)})
+        time_to_hire = await cls._time_to_hire(job_ids)
 
         # 9. Real Knockout Analysis
         knockout_pipeline = [
@@ -728,10 +655,6 @@ class AnalyticsService:
                 "education_reasons_chart": education_reasons_chart,
                 "apply_time_heatmap": apply_time_heatmap,
                 "experience_distribution": exp_chart,
-                "source_roi": source_roi,
-                "time_to_hire": time_to_hire,
-                "knockout_analysis": knockout_analysis,
-                
                 "source_roi": source_roi,
                 "time_to_hire": time_to_hire,
                 "knockout_analysis": knockout_analysis

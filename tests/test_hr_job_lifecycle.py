@@ -162,7 +162,7 @@ def test_a_new_deadline_reopens_an_expired_job(editable, limits):
 
 def test_an_expired_job_stays_expired_when_it_may_not_open(editable, limits):
     _update_job(editable, status="expired", deadline=_now(days=-2))
-    assert _extend(editable, _now(days=-1)).status_code == 200
+    assert _extend(editable, _now(days=-1)).status_code == 400  # L8: a new deadline cannot be in the past
     assert _job(editable)["status"] == "expired"
 
     limits["max_active_jobs"] = 0

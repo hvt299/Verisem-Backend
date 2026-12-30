@@ -18,8 +18,8 @@ from app.schemas.interview_feedback_schema import (
 )
 from app.services import application_workflow as wf
 from app.services.calendar_file import interview_ics
-from app.services.email_service import send_interview_email
-from app.services.notify import notify
+from app.services.email_service import language_of, send_interview_email
+from app.services.notify import job_hr_ids, members_only, notify
 
 router = APIRouter(prefix="/api/v1/interviews", tags=["Interview Management"])
 
@@ -68,14 +68,22 @@ async def _tell_applicant(application: dict, interview: dict, title: str, text: 
                  sender_id=sender_id, sender="hr_user", entity={"type": "application", "id": application.get("id")})
 
 
-async def _email_candidate(background_tasks: BackgroundTasks, application: dict, interview: dict, note: Optional[str] = None):
+CHANGE_NOTES = {
+    "moved": {"vi": "Lịch phỏng vấn đã được dời sang thời gian mới.", "en": "The interview has been moved to a new time."},
+    "cancelled": {"vi": "Vòng phỏng vấn này đã bị hủy.", "en": "This interview has been cancelled."},
+}
+
+
+async def _email_candidate(background_tasks: BackgroundTasks, application: dict, interview: dict, change: Optional[str] = None):
     snapshot = application.get("cv_snapshot") or {}
     email = (snapshot.get("candidate_info") or {}).get("email")
     if not email:
         return
     job_title, company_name = await _titles(application)
     message = interview.get("message")
-    if note:
+    lang = await language_of(application.get("applicant_user_id"))
+    if change:
+        note = CHANGE_NOTES[change][lang]
         message = f"{note}\n{message}" if message else note
     send_interview_email(
         background_tasks=background_tasks,
@@ -83,13 +91,14 @@ async def _email_candidate(background_tasks: BackgroundTasks, application: dict,
         name=wf.candidate_name(application),
         job_title=job_title,
         company_name=company_name,
-        interview_time=f"{wf.format_vn(interview['scheduled_time'])} ({interview.get('round_name')})",
+        interview_time=f"{wf.format_vn(interview['scheduled_time'], lang)} ({interview.get('round_name')})",
         location=interview.get("location") or "Online",
         meeting_link=interview.get("meeting_url"),
         custom_message=message,
         has_account=bool(application.get("applicant_user_id")),
         calendar=interview_ics(interview, job_title, company_name),
         cancelled=interview.get("status") == InterviewStatus.CANCELLED.value,
+        lang=lang,
     )
 
 
@@ -285,9 +294,8 @@ async def update_interview(
         await wf.tell_interviewers(merged, application, added, "new", current_user.id)
 
     if application and payload.send_email and (rescheduled or cancelled):
-        note = ("Lịch phỏng vấn đã được dời sang thời gian mới." if rescheduled and "status" not in changes
-                else "Vòng phỏng vấn này đã bị hủy.")
-        await _email_candidate(background_tasks, application, merged, note)
+        await _email_candidate(background_tasks, application, merged,
+                               "moved" if rescheduled and "status" not in changes else "cancelled")
     return {"status": "success", "message": "Đã cập nhật lịch phỏng vấn"}
 
 
@@ -381,7 +389,10 @@ async def submit_interview_feedback(
     _id = await InterviewFeedbackRepository.create({**record, "interviewer_user_id": current_user.id, "created_at": now})
     job = await JobRepository.get_by_id(interview.get("job_id"), include_deleted=True) or {}
     application = await ApplicationRepository.get_by_id(interview["application_id"]) or {}
-    await notify(job.get("assigned_hr_ids") or [interview.get("created_by_user_id")], "Có đánh giá phỏng vấn mới",
+    company_id = interview.get("company_id")
+    readers = await members_only(company_id, job.get("assigned_hr_ids") or []) \
+        or await members_only(company_id, [interview.get("created_by_user_id")]) or await job_hr_ids(job)
+    await notify(readers, "Có đánh giá phỏng vấn mới",
                  f"{wf.candidate_name(application)}: {interview.get('round_name')}", f"/hr/jobs/{interview.get('job_id')}",
                  sender_id=current_user.id, sender="hr_user", entity={"type": "interview", "id": interview_id})
     return {"status": "success", "message": "Đã nộp đánh giá phỏng vấn", "id": _id}

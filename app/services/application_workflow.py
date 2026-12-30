@@ -35,6 +35,12 @@ STATUS_LABELS = {
     S.WITHDRAWN.value: "Đã rút", S.EXPIRED.value: "Hết hạn",
 }
 
+STATUS_LABELS_EN = {
+    S.NEW.value: "New", S.REVIEWING.value: "Under review", S.INTERVIEW.value: "Interview",
+    S.OFFERED.value: "Offer", S.HIRED.value: "Hired", S.REJECTED.value: "Not selected",
+    S.WITHDRAWN.value: "Withdrawn", S.EXPIRED.value: "Expired",
+}
+
 # Interview round statuses. "scheduled" is the only one still ahead.
 ROUND_SCHEDULED = "scheduled"
 ROUND_STATUSES = {"scheduled", "completed", "cancelled", "no_show"}
@@ -93,11 +99,14 @@ def as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def format_vn(value: datetime) -> str:
+def format_vn(value: datetime, lang: str = "vi") -> str:
     """'14:00 thứ Tư, 20/10/2026' in Vietnam time, for emails and notifications."""
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     local = value.astimezone(VN_TZ)
+    if lang == "en":
+        days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        return f"{local:%H:%M}, {days[local.weekday()]} {local:%d/%m/%Y}"
     weekday = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"][local.weekday()]
     return f"{local:%H:%M} {weekday}, {local:%d/%m/%Y}"
 

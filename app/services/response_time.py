@@ -65,7 +65,7 @@ async def remind_waiting_applications(now: Optional[datetime] = None) -> int:
     from bson import ObjectId
     from app.database.config import Collections, get_db
     from app.services.application_workflow import VN_TZ
-    from app.services.notify import job_hr_ids, notify
+    from app.services.notify import job_hr_ids, members_only, notify
     now = now or datetime.now(timezone.utc)
     if now.astimezone(VN_TZ).weekday() not in (0, 3):
         return 0
@@ -84,7 +84,7 @@ async def remind_waiting_applications(now: Optional[datetime] = None) -> int:
     per_hr: dict = {}
     for job in jobs:
         # The people in charge of the job; the Owner only when nobody is assigned.
-        for hr in job.get("assigned_hr_ids") or await job_hr_ids(job):
+        for hr in await members_only(job.get("company_id"), job.get("assigned_hr_ids") or []) or await job_hr_ids(job):
             per_hr.setdefault(hr, []).append((str(job["_id"]), job.get("title") or "Tin tuyển dụng", per_job[str(job["_id"])]))
     for hr, items in per_hr.items():
         items.sort(key=lambda i: -i[2])
