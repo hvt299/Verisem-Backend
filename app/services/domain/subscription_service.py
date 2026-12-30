@@ -26,6 +26,7 @@ ORDER_PENDING = "pending"
 ORDER_PAID = "paid"
 ORDER_CANCELLED = "cancelled"
 ORDER_EXPIRED = "expired"
+ORDER_REFUNDED = "refunded"
 
 SUB_ACTIVE = "active"
 SUB_EXPIRED = "expired"
@@ -530,6 +531,9 @@ class SubscriptionService:
             "paid_amount": order.get("paid_amount"),
             "paid_at": as_aware(order.get("paid_at")),
             "payment_issue": order.get("payment_issue"),
+            "extra_amount": order.get("extra_amount") or 0,
+            "refunded_amount": order.get("refunded_amount") or 0,
+            "refund_request": order.get("refund_request"),
             "created_at": as_aware(order.get("created_at")),
             "expires_at": expires_at,
         }
@@ -559,14 +563,14 @@ class SubscriptionService:
             db = get_db()
             now = utc_now()
             result = await db[Collections.ORDERS].update_one(
-                {"_id": ObjectId(order_id), "status": {"$ne": ORDER_PAID}},
+                {"_id": ObjectId(order_id), "status": {"$nin": [ORDER_PAID, ORDER_REFUNDED]}},
                 {
                     "$set": {
                         "status": ORDER_PAID,
                         "sepay_tx_id": sepay_tx_id,
                         "paid_amount": paid_amount if paid_amount is not None else order.get("amount"),
                         "paid_at": now,
-                        "payment_issue": None,
+                        "payment_issue": "overpaid" if (paid_amount or 0) > (order.get("amount") or 0) else None,
                     }
                 },
                 session=session,
@@ -605,13 +609,18 @@ class SubscriptionService:
 
         raw_tx_id = payload.get("id") or payload.get("referenceCode")
         sepay_tx_id = str(raw_tx_id) if raw_tx_id is not None else None
-        if sepay_tx_id and await db[Collections.ORDERS].find_one({"sepay_tx_id": sepay_tx_id, "status": ORDER_PAID}):
+        if sepay_tx_id and await db[Collections.ORDERS].find_one({"sepay_tx_id": sepay_tx_id, "status": {"$in": [ORDER_PAID, ORDER_REFUNDED]}}):
             return {**ok, "message": "Giao dịch đã được xử lý"}
 
-        if order.get("status") == ORDER_PAID:
+        paid_amount = int(payload.get("transferAmount") or 0)
+        if order.get("status") in (ORDER_PAID, ORDER_REFUNDED):
+            if sepay_tx_id and paid_amount > 0:  # a second transfer: kept on the order, to be paid back
+                await db[Collections.ORDERS].update_one(
+                    {"_id": ObjectId(order["id"]), "extra_payments.tx_id": {"$ne": sepay_tx_id}},
+                    {"$push": {"extra_payments": {"tx_id": sepay_tx_id, "amount": paid_amount, "at": utc_now()}},
+                     "$inc": {"extra_amount": paid_amount}, "$set": {"payment_issue": "duplicate"}})
             return {**ok, "message": "Đơn hàng đã được thanh toán"}
 
-        paid_amount = int(payload.get("transferAmount") or 0)
         if order.get("status") == ORDER_CANCELLED or paid_amount < order.get("amount", 0):
             issue = "cancelled_order" if order.get("status") == ORDER_CANCELLED else "underpaid"
             await db[Collections.ORDERS].update_one(

@@ -55,7 +55,9 @@ from app.repositories.applicant_profile_repository import ApplicantProfileReposi
 from app.repositories.cv_repository import CVRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
+from app.services import consent
 from app.services.audit_service import log_action
+from app.services.consent import TERMS_VERSION
 from app.services.email_service import OPTIONAL_EMAILS, email_language, wants_email, send_verification_email, send_reset_password_email
 from app.core.security import (
     get_password_hash, verify_password, create_access_token, build_token_payload,
@@ -66,9 +68,6 @@ from app.middleware.rate_limit import login_failure_throttle, login_failure_emai
 logger = logging.getLogger(__name__)
 
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
-# Version of the Terms and Privacy Policy shown on the website (Verisem-Web locales/*/legal.json; the date is
-# in terms.hero.desc and privacy.hero.desc of public_pages.json). Change it whenever either text changes.
-TERMS_VERSION = "2026-12-31"
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
 LINKEDIN_CLIENT_SECRET = os.environ.get("LINKEDIN_CLIENT_SECRET", "")
 
@@ -94,6 +93,26 @@ def consent_fields(req_data) -> dict:
             raise HTTPException(status_code=400, detail="Vui lòng tích đủ các ô đồng ý bắt buộc để tạo tài khoản.")
         consents.append({"purpose": purpose, "granted": granted, "version": TERMS_VERSION, "at": now})
     return {"consents": consents} if consents else {}
+
+CV_CONTENT = ("file_url", "raw_text", "candidate_info", "cv_vector_ref", "extracted_skills", "ai_mentor_reviews",
+              "career_timeline", "warning_reply")
+LETTER_CONTENT = ("file_url", "raw_text", "content")
+
+
+async def erase_documents(repo, docs: list, fields: tuple) -> None:
+    """Delete the files of CVs or cover letters from storage, and what was read from them."""
+    from app.services.storage_service import delete_file_from_cloudinary
+    now = utc_now()
+    for doc in docs:
+        for url in filter(None, [doc.get("file_url"), *(v.get("file_url") for v in doc.get("previous_versions") or [])]):
+            try:
+                await delete_file_from_cloudinary(url)
+            except Exception:
+                logger.exception("Could not delete file of %s %s", repo.collection_name, doc["id"])
+        await repo.update_custom({"_id": ObjectId(doc["id"])},
+                                 {"$set": {"erased_at": now, "deleted_at": now},
+                                  "$unset": {f: "" for f in (*fields, "previous_versions")}}, include_deleted=True)
+
 
 class AuthService:
     @staticmethod
@@ -221,19 +240,20 @@ class AuthService:
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
 
     @staticmethod
-    async def anonymize_applications(user_id: str):
+    async def anonymize_applications(user_id: str, name: str = "Ứng viên đã xóa tài khoản", reason: str = "account_deleted"):
         """P3 group 3 (section 3.1): the applications of a deleted account kept the name, e-mail and
         phone in cv_snapshot. Mask them, withdraw the open ones, and drop the person from every
         company's talent pool (applicant_anonymized_at)."""
         from app.schemas.common_schema import ApplicationStatus
         now = utc_now()
-        masked = {"full_name": "Ứng viên đã xóa tài khoản"}
+        from app.services.retention import without_cv_text
+        masked = {"full_name": name}
         open_statuses = [ApplicationStatus.NEW.value, ApplicationStatus.REVIEWING.value,
                          ApplicationStatus.INTERVIEW.value, ApplicationStatus.OFFERED.value]
         for query in ({"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}):
-            apps = await ApplicationRepository.find_many(dict(query), projection={"status": 1}, limit=0)
+            apps = await ApplicationRepository.find_many(dict(query), projection={"status": 1, "ai_score": 1}, limit=0)
             for app in apps:
-                update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
+                update = {"$set": {"ai_score": without_cv_text(app.get("ai_score")), "cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
                                    "applicant_anonymized_at": now, "updated_at": now},
                           "$unset": {"messages": "", "screening_answers": "", "offer_request.candidate_message": "", "onboarding.note": "", "onboarding.documents": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
                 if app.get("status") in open_statuses:
@@ -241,11 +261,11 @@ class AuthService:
                     update["$push"] = {"status_history": {"from_status": app.get("status"),
                                                           "to_status": ApplicationStatus.WITHDRAWN.value,
                                                           "changed_by_user_id": user_id, "changed_at": now,
-                                                          "reason": "account_deleted"}}
+                                                          "reason": reason}}
                 await ApplicationRepository.update_custom({"_id": ObjectId(app["id"])}, update)
                 if app.get("status") in open_statuses:
                     from app.services.application_workflow import cancel_open_rounds
-                    await cancel_open_rounds(app["id"], "account_deleted")
+                    await cancel_open_rounds(app["id"], reason)
         from app.database.config import get_db, Collections
         ids = [a["id"] for a in await ApplicationRepository.find_many({"applicant_user_id": user_id}, projection={"_id": 1}, limit=0)]
         await get_db()[Collections.INTERVIEWS].update_many({"application_id": {"$in": ids}, "candidate_response": {"$ne": None}},
@@ -259,22 +279,11 @@ class AuthService:
         the account, the files of their CVs and cover letters are deleted from storage at once, and
         the text extracted from them (name, contact, raw text, vectors) is removed. Applications keep
         their score and the masked candidate data, without the file. Re-scoring skips these CVs."""
-        from app.services.storage_service import delete_file_from_cloudinary
         from app.repositories.cover_letter_repository import CoverLetterRepository
         now = utc_now()
-        for repo, fields in ((CVRepository, ("file_url", "raw_text", "candidate_info", "cv_vector_ref", "extracted_skills",
-                                             "ai_mentor_reviews", "career_timeline", "warning_reply")),
-                             (CoverLetterRepository, ("file_url", "raw_text", "content"))):
-            docs = await repo.find_many({"owner_user_id": user_id}, projection={"file_url": 1}, limit=0, include_deleted=True)
-            for doc in docs:
-                if doc.get("file_url"):
-                    try:
-                        await delete_file_from_cloudinary(doc["file_url"])
-                    except Exception:
-                        logger.exception("Could not delete file of %s %s", repo.collection_name, doc["id"])
-                await repo.update_custom({"_id": ObjectId(doc["id"])},
-                                         {"$set": {"erased_at": now, "deleted_at": now},
-                                          "$unset": {f: "" for f in fields}}, include_deleted=True)
+        for repo, fields in ((CVRepository, CV_CONTENT), (CoverLetterRepository, LETTER_CONTENT)):
+            docs = await repo.find_many({"owner_user_id": user_id}, projection={"file_url": 1, "previous_versions": 1}, limit=0, include_deleted=True)
+            await erase_documents(repo, docs, fields)
         from app.database.config import get_db, Collections
         await get_db()[Collections.APPLICATIONS].update_many(
             {"$or": [{"applicant_user_id": user_id}, {"sourced_from_applicant_user_id": user_id}]},
@@ -285,10 +294,12 @@ class AuthService:
     async def anonymize(current_user):
         user = await UserRepository.get_by_id(current_user.id)
         if user.get("role") == UserRole.HR_OWNER.value and user.get("company_id"):
+            from app.services.company_closing import closure
             hr_count = await UserRepository.count_documents({"company_id": user["company_id"], "role": {"$in": [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]}})
             if hr_count > 1:
                 raise HTTPException(status_code=400, detail="Công ty còn thành viên khác. Hãy xóa họ khỏi công ty trước khi xóa tài khoản.")
-            await CompanyRepository.update(user["company_id"], {"status": CompanyStatus.SUSPENDED.value, "deleted_at": utc_now()})
+            await CompanyRepository.update(user["company_id"], {"status": CompanyStatus.SUSPENDED.value, "deleted_at": utc_now(),
+                                                             "closure": closure(utc_now(), current_user.id)})
             await JobRepository.update_many({"company_id": user["company_id"], "status": JobStatus.OPEN.value}, {"status": JobStatus.CLOSED.value})
 
         anonymized_email = f"deleted_{int(time.time())}_{current_user.id}@anonymized.local"
@@ -582,6 +593,8 @@ class AuthService:
             "role": user.get("role"),
             "company_id": user.get("company_id"),
             "language": user.get("language"),
+            "policy": consent.state(user),
+            "processing_stopped_at": user.get("processing_stopped_at"),
         }
 
     @staticmethod
@@ -609,6 +622,9 @@ class AuthService:
             await UserRepository.update(user_id, user_update)
 
         if user.get("role") == UserRole.APPLICANT.value:
+            if user.get("processing_stopped_at") and (getattr(profile_data, "is_searchable", None) or getattr(profile_data, "job_alerts", None)):
+                from app.services.data_rights import STOPPED_DETAIL
+                raise HTTPException(status_code=403, detail=STOPPED_DETAIL)
             profile_update = {}
             for field in ("linkedin", "portfolio", "industry_specific_data", "headline", "expected_salary_min", "expected_salary_max", "is_searchable", "job_alerts"):
                 value = getattr(profile_data, field, None)

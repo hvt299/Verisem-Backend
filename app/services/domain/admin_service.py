@@ -368,7 +368,8 @@ class AdminService:
     async def list_orders(status: Optional[str], page: int, page_size: int):
         from app.database.config import Collections, get_db
         from app.services.application_workflow import VN_TZ
-        from app.services.domain.subscription_service import (ORDER_EXPIRED, ORDER_PAID, ORDER_PENDING, OWNER_COMPANY,
+        from app.services.refunds import quote
+        from app.services.domain.subscription_service import (ORDER_EXPIRED, ORDER_PAID, ORDER_PENDING, ORDER_REFUNDED, OWNER_COMPANY,
                                                               SubscriptionService)
         orders, now = get_db()[Collections.ORDERS], datetime.now(timezone.utc)
         query: dict = {}
@@ -376,6 +377,8 @@ class AdminService:
             query = {"$or": [{"status": ORDER_EXPIRED}, {"status": ORDER_PENDING, "expires_at": {"$lte": now}}]}
         elif status == ORDER_PENDING:
             query = {"status": ORDER_PENDING, "expires_at": {"$gt": now}}
+        elif status == "refund_requested":
+            query = {"refund_request.status": "pending"}
         elif status:
             query = {"status": status}
         total = await orders.count_documents(query)
@@ -393,14 +396,19 @@ class AdminService:
 
         async def received(extra):
             sums = await orders.aggregate([
-                {"$match": {"status": ORDER_PAID, **extra}},
-                {"$group": {"_id": None, "amount": {"$sum": {"$ifNull": ["$paid_amount", "$amount"]}}, "count": {"$sum": 1}}},
+                {"$match": {"status": {"$in": [ORDER_PAID, ORDER_REFUNDED]}, **extra}},
+                {"$project": {"received": {"$subtract": [
+                    {"$add": [{"$ifNull": ["$paid_amount", "$amount"]}, {"$ifNull": ["$extra_amount", 0]}]}, {"$ifNull": ["$refunded_amount", 0]}]},
+                    "paid": {"$cond": [{"$eq": ["$status", ORDER_PAID]}, 1, 0]}}},
+                {"$group": {"_id": None, "amount": {"$sum": "$received"}, "count": {"$sum": "$paid"}}},
             ]).to_list(1)
             return {"amount": sums[0]["amount"], "count": sums[0]["count"]} if sums else {"amount": 0, "count": 0}
         return {"status": "success", "total": total, "page": page, "page_size": page_size,
                 "summary": {"all_time": await received({}), "this_month": await received({"paid_at": {"$gte": month}}),
-                            "needs_check": await orders.count_documents({"payment_issue": {"$nin": [None, ""]}})},
-                "data": [{**SubscriptionService.present_order(o), "owner_type": o.get("owner_type"),
+                            "needs_check": await orders.count_documents({"$or": [{"payment_issue": {"$nin": [None, ""]}},
+                                                                                 {"refund_request.status": "pending"}]})},
+                "data": [{**SubscriptionService.present_order(o), "refundable": await quote(o) if o.get("paid_amount") else None,
+                          "owner_type": o.get("owner_type"),
                           "owner_name": companies.get(o.get("owner_id")) or users.get(o.get("owner_id"))} for o in rows]}
 
     @staticmethod

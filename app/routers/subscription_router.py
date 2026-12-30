@@ -2,6 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.middleware.rate_limit import limiter, user_key
 import os
 import urllib.parse
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
 from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
 
 from app.core.security import get_current_user, CurrentUser
@@ -9,6 +13,7 @@ from app.schemas.common_schema import UserRole
 from app.schemas.subscription_plan_schema import TargetAudience
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.repositories.quota_transaction_repository import QuotaTransactionRepository
+from app.services import company_closing, refunds
 from app.services.domain.subscription_service import SubscriptionService, OWNER_COMPANY, as_aware
 
 router = APIRouter(prefix="/api/v1/subscriptions", tags=["Billing & Subscriptions"])
@@ -81,6 +86,8 @@ async def create_checkout_session(request: Request, response: Response, plan_cod
         detail = "Gói cước này chỉ dành cho Doanh nghiệp" if plan.get("target_audience") == "hr" else "Gói cước này chỉ dành cho Ứng viên"
         raise HTTPException(status_code=403, detail=detail)
 
+    if owner_type == OWNER_COMPANY and await company_closing.is_closing(owner_id):
+        raise HTTPException(status_code=409, detail=company_closing.CLOSING_DETAIL)
     await SubscriptionService.assert_can_purchase(plan, owner_type, owner_id)
     order = await SubscriptionService.create_order(plan, owner_type, owner_id, created_by=current_user.id)
 
@@ -117,7 +124,31 @@ async def create_checkout_session(request: Request, response: Response, plan_cod
 async def list_my_orders(current_user: CurrentUser = Depends(get_current_user)):
     owner_type, owner_id = SubscriptionService.resolve_owner(current_user)
     orders = await SubscriptionService.list_owner_orders(owner_type, owner_id)
-    return {"status": "success", "data": [SubscriptionService.present_order(o) for o in orders]}
+    data = []
+    for o in orders:
+        row, received = SubscriptionService.present_order(o), o.get("paid_amount") or o.get("extra_amount")
+        row["refundable"] = await refunds.quote({**o, "_id": o["id"]}) if received else None
+        data.append(row)
+    return {"status": "success", "data": data}
+
+
+class BankAccount(BaseModel):
+    bank: str = Field(..., min_length=2, max_length=80)
+    number: str = Field(..., pattern=r"^[0-9A-Za-z]{4,30}$")
+    holder: str = Field(..., min_length=2, max_length=80)
+
+
+class RefundRequest(BaseModel):
+    scope: Literal["extra", "plan"]
+    reason: str = Field(..., min_length=5, max_length=500)
+    bank: BankAccount
+
+
+@router.post("/orders/{order_code}/refund-request")
+@limiter.limit("10/hour", key_func=user_key)
+async def request_refund(request: Request, response: Response, order_code: str, payload: RefundRequest,
+                         current_user: CurrentUser = Depends(get_current_user)):
+    return await refunds.request(order_code, current_user, payload.scope, payload.reason.strip(), payload.bank.model_dump())
 
 @router.get("/orders/{order_code}")
 async def get_my_order(order_code: str, current_user: CurrentUser = Depends(get_current_user)):

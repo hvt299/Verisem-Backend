@@ -9,7 +9,7 @@ from app.core.security import CurrentUser, require_hr
 from app.middleware.rate_limit import company_key, limiter
 from app.repositories.company_repository import CompanyRepository
 from app.schemas.common_schema import AuditAction, UserRole
-from app.services import company_workspace as workspace
+from app.services import company_closing, company_workspace as workspace, plan_limits
 from app.services.audit_service import log_action
 
 router = APIRouter(prefix="/api/v1/companies/workspace", tags=["Company & HR Management"])
@@ -70,6 +70,30 @@ async def set_job_approval(payload: ApprovalBody, current_user: CurrentUser = De
                      note="Bật duyệt tin tuyển dụng mới" if payload.enabled else "Tắt duyệt tin tuyển dụng mới")
     return {"status": "success", "message": "Tin mới của thành viên cần bạn duyệt trước khi đăng" if payload.enabled
             else "Thành viên được đăng tin mà không cần duyệt"}
+
+
+@router.post("/closure")
+async def close_company(current_user: CurrentUser = Depends(require_hr)):
+    """Stop using Verisem: jobs close now, accounts in 30 days, data deleted after 90."""
+    _owner(current_user, "ngừng dùng Verisem cho công ty")
+    return await company_closing.request(current_user)
+
+
+@router.delete("/closure")
+async def keep_company(current_user: CurrentUser = Depends(require_hr)):
+    _owner(current_user, "hủy yêu cầu ngừng dùng")
+    return await company_closing.cancel(current_user)
+
+
+class KeptJobs(BaseModel):
+    job_ids: list[str] = Field(..., max_length=200)
+
+
+@router.put("/kept-jobs")
+async def choose_kept_jobs(payload: KeptJobs, current_user: CurrentUser = Depends(require_hr)):
+    """B3: which open jobs stay when the plan has ended and its limit is lower."""
+    _owner(current_user, "chọn tin giữ lại")
+    return await plan_limits.choose(current_user.company_id, payload.job_ids)
 
 
 @router.post("/templates")

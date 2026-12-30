@@ -24,6 +24,7 @@ from app.repositories.job_repository import JobRepository
 from app.repositories.user_interactions_repository import MatchingPreferencesRepository
 from app.schemas.common_schema import CompanyStatus, JobStatus
 from app.services.ai_scoring_service import _skill_names
+from app.services.data_rights import stopped
 
 SCAN_LIMIT = 300
 WORK_MODES = {"remote_only": "Remote", "hybrid": "Hybrid", "onsite_only": "Office"}
@@ -43,6 +44,8 @@ def _aware(value):
 
 async def recommend(user_id: str, limit: int = 4, since: Optional[datetime] = None) -> list:
     """`since`: only the jobs posted from that moment (weekly e-mail)."""
+    if await stopped([user_id]):
+        return []
     cvs = await CVRepository.find_many({"owner_user_id": user_id}, projection={"extracted_skills": 1}, limit=0)
     skills = {s.lower() for cv in cvs for s in _skill_names(cv.get("extracted_skills"))}
     if not skills:

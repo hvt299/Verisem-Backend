@@ -75,6 +75,14 @@ async def auto_expire_stale_applications():
             logger.info(f"Cronjob Applications: {count} đơn chưa xử lý của tin đã đóng quá 30 ngày chuyển sang 'Hết hạn'.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi auto_expire_stale_applications: {str(e)}")
+    # Applications that ended without a hire, once their retention time is over; companies that left.
+    try:
+        from app.services import company_closing, retention
+        anonymized, closed = await retention.sweep(), await company_closing.sweep()
+        if anonymized or closed:
+            logger.info(f"Cronjob Applications: đã ẩn danh {anonymized} đơn hết thời hạn lưu, xử lý {closed} công ty ngừng dùng.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi retention: {str(e)}")
     # The same daily sweep reminds HR, twice a week, of the applications still waiting.
     try:
         from app.services.response_time import remind_waiting_applications
@@ -135,6 +143,14 @@ async def auto_downgrade_subscriptions():
             logger.info(f"Cronjob Subscriptions: đã nhắc {reminded} gói sắp hoặc vừa hết hạn.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi remind_plan_expiry: {str(e)}")
+    # Open jobs above the limit of a company whose paid plan has ended.
+    try:
+        from app.services import plan_limits
+        handled = await plan_limits.sweep()
+        if handled > 0:
+            logger.info(f"Cronjob Subscriptions: đã báo hoặc đóng tin vượt hạn mức của {handled} công ty.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi plan_limits: {str(e)}")
 
 
 async def cleanup_audit_logs():

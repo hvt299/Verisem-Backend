@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Body, Query, BackgroundTasks, UploadFile, File
 from pydantic import BaseModel, Field, EmailStr
@@ -14,6 +14,7 @@ from app.schemas.report_schema import ReportResolve
 from app.schemas.support_ticket_schema import SupportTicketResolve
 from app.schemas.blog_schema import BlogCreate, BlogUpdate
 
+from app.services import refunds
 from app.services.analytics_service import AnalyticsService
 from app.services.domain.admin_service import AdminService
 from app.repositories.administrative_unit_repository import AdministrativeUnitRepository
@@ -280,8 +281,29 @@ async def delete_subscription_plan(plan_id: str, current_admin: CurrentUser = De
 
 @router.get("/orders", dependencies=[Depends(require_admin)])
 async def list_orders(status: Optional[str] = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
-    """Every payment order, and the money received (paid orders only) in total and this month."""
+    """Every payment order, and the money received less refunds, in total and this month."""
     return await AdminService.list_orders(status, page, page_size)
+
+
+class OrderRefund(BaseModel):
+    scope: Literal["extra", "plan"]
+    amount: int = Field(..., gt=0)
+    note: str = Field(default="", max_length=500)
+
+
+class RefundDecline(BaseModel):
+    note: str = Field(..., min_length=5, max_length=500)
+
+
+@router.post("/orders/{order_code}/refund")
+async def refund_order(order_code: str, payload: OrderRefund, background_tasks: BackgroundTasks, current_admin: CurrentUser = Depends(require_admin)):
+    """After the money was sent back by bank transfer."""
+    return await refunds.refund(order_code, current_admin, payload.scope, payload.amount, payload.note.strip(), background_tasks)
+
+
+@router.post("/orders/{order_code}/refund-decline")
+async def decline_refund(order_code: str, payload: RefundDecline, background_tasks: BackgroundTasks, current_admin: CurrentUser = Depends(require_admin)):
+    return await refunds.decline(order_code, current_admin, payload.note.strip(), background_tasks)
 
 # ==========================================
 # SYSTEM SETTINGS & MASTER DATA

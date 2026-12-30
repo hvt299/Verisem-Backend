@@ -1,7 +1,7 @@
 import os
 from typing import List, Literal, Optional
 import re
-from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
+from fastapi import APIRouter, Depends, Body, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -13,7 +13,7 @@ from app.schemas.shared_schema import LocationDetail
 from app.core.security import (
     CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, ACCESS_TOKEN_EXPIRE_MINUTES,
 )
-from app.services import account_data, cv_files
+from app.services import account_data, company_closing, consent, cv_files, data_rights
 from app.services.domain.auth_service import AuthService
 from app.services.industry_codes import check_company_industries, check_industry
 
@@ -248,7 +248,47 @@ async def get_current_user_profile(current_user: CurrentUser = Depends(get_curre
         "role": profile_data["role"],
         "company_id": profile_data["company_id"],
         "language": profile_data["language"],
+        "policy": profile_data["policy"],
+        "processing_stopped_at": profile_data["processing_stopped_at"],
+        "company_closes_at": await company_closing.closes_at(current_user),
     }
+
+
+class ConsentBody(BaseModel):
+    purposes: List[str] = Field(default=[], max_length=10)
+
+
+@router.post("/me/consents", tags=["Profile"])
+async def accept_policy(payload: ConsentBody, current_user: CurrentUser = Depends(get_current_user)):
+    return await consent.accept(current_user.id, payload.purposes)
+
+
+@router.post("/me/policy-seen", tags=["Profile"])
+async def policy_seen(current_user: CurrentUser = Depends(get_current_user)):
+    await consent.notice_seen(current_user.id)
+    return {"status": "success"}
+
+
+async def _applicant_only(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    if current_user.role != UserRole.APPLICANT.value:
+        raise HTTPException(status_code=403, detail="Chức năng này dành cho tài khoản ứng viên")
+    return current_user
+
+
+@router.post("/me/processing/stop", tags=["Profile"])
+async def stop_processing(current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.stop(current_user)
+
+
+@router.post("/me/processing/resume", tags=["Profile"])
+async def resume_processing(payload: ConsentBody, current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.resume(current_user, payload.purposes)
+
+
+@router.post("/me/erase", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def erase_my_data(request: Request, response: Response, current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.erase(current_user)
 
 class EmailChangeRequest(BaseModel):
     new_email: EmailStr

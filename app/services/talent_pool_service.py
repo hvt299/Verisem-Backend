@@ -246,4 +246,7 @@ async def find_mappable_cv(cv_id: str, cv_scope: dict, app_scope: dict) -> Optio
     cv = await CVRepository.get_by_id(cv_id, include_deleted=True)
     if cv:
         cv["_pool_applicant_user_id"] = applied.get("applicant_user_id")
+        from app.services.data_rights import stopped
+        if await stopped([applied.get("applicant_user_id")]):
+            return None  # consent withdrawn: no new scoring of this person
     return cv

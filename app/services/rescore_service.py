@@ -23,6 +23,7 @@ from app.repositories.application_repository import ApplicationRepository
 from app.repositories.cv_repository import CVRepository
 from app.repositories.job_repository import JobRepository
 from app.services.ai_scoring_service import _skill_names, build_scoring_input
+from app.services.data_rights import stopped
 from app.services.nlp_engine import remove_flagged_text, score_cv
 from app.services.vector_engine import compress_cv_data, compress_jd_data, get_cv_embeddings, get_embedding
 
@@ -84,6 +85,8 @@ async def rescore_job_applications(job_id: str) -> int:
             cv_id = (app.get("cv_snapshot") or {}).get("cv_document_id") or app.get("cv_id")
             cv_record = await CVRepository.get_by_id(cv_id, include_deleted=True) if cv_id else None  # BUG-08: kept for applications
             if not cv_record or cv_record.get("erased_at"):  # account deleted: keep the last score
+                continue
+            if app.get("applicant_anonymized_at") or await stopped([cv_record.get("owner_user_id")]):  # consent withdrawn
                 continue
             if embedding_on:
                 await _missing_cv_vector(cv_record)

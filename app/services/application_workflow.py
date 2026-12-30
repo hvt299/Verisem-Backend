@@ -65,6 +65,8 @@ def allowed_next(current: str, role: str) -> list:
 
 async def check_transition(application: dict, target: str, user, reason: Optional[str]) -> None:
     """Raise 409/400 when HR may not move `application` to `target`."""
+    if application.get("applicant_anonymized_at"):
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã ẩn danh nên không đổi trạng thái được nữa")
     current = application.get("status") or S.NEW.value
     if target == S.WITHDRAWN.value:
         raise HTTPException(status_code=409, detail="Chỉ ứng viên mới rút được đơn")

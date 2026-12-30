@@ -17,7 +17,8 @@ from app.repositories.user_repository import UserRepository
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
-from app.services import application_messages, candidate_export, company_workspace, cv_files, job_changes, job_posting, response_time
+from app.services import (application_messages, candidate_export, company_closing, company_workspace, cv_files, job_changes, job_posting,
+                          plan_limits, response_time, retention)
 from app.services.application_workflow import candidate_name
 from app.services.notify import notify, tell_followers
 from app.services.audit_service import log_action
@@ -116,6 +117,8 @@ def _no_edits_left(max_edits: int) -> str:
 
 async def _active_job_limit_error(company_id: str) -> Optional[str]:
     """Why the company cannot have one more open job, or None."""
+    if await company_closing.is_closing(company_id):
+        return company_closing.CLOSING_DETAIL
     max_active = (await get_company_plan_features(company_id)).get("max_active_jobs", 3)
     active = await JobRepository.count_documents({"company_id": company_id, "status": JobStatus.OPEN.value})
     if active >= max_active:
@@ -199,7 +202,7 @@ async def get_active_job_quota(current_user: CurrentUser = Depends(require_hr)):
     of an HR Member holds only their assigned jobs, so the web app cannot count from it."""
     features = await get_company_plan_features(current_user.company_id)
     active = await JobRepository.count_documents({"company_id": current_user.company_id, "status": JobStatus.OPEN.value})
-    return {"active_jobs": active, "max_active_jobs": features.get("max_active_jobs", 3)}
+    return {"active_jobs": active, "max_active_jobs": features.get("max_active_jobs", 3), "grace": await plan_limits.grace(current_user.company_id)}
 
 
 @router.get("", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)], include_in_schema=False)
@@ -680,6 +683,7 @@ async def get_job_ranking(job_id: str,
         app.pop("messages", None)
         app["candidate_name"] = candidate_name(app)
         app["waiting_days"] = response_time.waiting_days(app)
+        app["anonymize_at"] = retention.anonymize_at(app, job)
         app["semantic_missing"] = not job_has_vector or (app.get("cv_snapshot") or {}).get("cv_document_id") in no_vector
         app["id"] = app.get("id") or str(app.pop("_id", ""))
         

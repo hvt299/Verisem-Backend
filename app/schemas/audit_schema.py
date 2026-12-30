@@ -16,6 +16,7 @@ class TargetEntityType(str, Enum):
     REPORT = "report"
     SUPPORT_TICKET = "support_ticket"
     BLOG_POST = "blog_post"
+    ORDER = "order"
     COMPANY_REVIEW = "company_review"
 
 class AuditLogCreate(BaseModel):

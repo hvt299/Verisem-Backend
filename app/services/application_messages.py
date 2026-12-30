@@ -19,7 +19,7 @@ OPEN_TO_APPLICANT = {S.INTERVIEW.value, S.OFFERED.value, S.HIRED.value}
 
 
 def applicant_may_write(app: dict) -> bool:
-    if app.get("status") in (S.WITHDRAWN.value, S.EXPIRED.value):
+    if app.get("status") in (S.WITHDRAWN.value, S.EXPIRED.value) or app.get("applicant_anonymized_at"):
         return False
     return app.get("status") in OPEN_TO_APPLICANT or any(m.get("from") == HR for m in app.get("messages") or [])
 
@@ -35,6 +35,8 @@ async def add(app: dict, side: str, user_id: str, text: str) -> dict:
     text = (text or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="Tin nhắn không được để trống")
+    if app.get("applicant_anonymized_at"):
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã ẩn danh nên không nhắn tin được nữa")
     if not app.get("applicant_user_id"):
         raise HTTPException(status_code=409, detail="Ứng viên này không có tài khoản Verisem. Hãy liên hệ qua email hoặc điện thoại.")
     if len(app.get("messages") or []) >= MAX_MESSAGES:

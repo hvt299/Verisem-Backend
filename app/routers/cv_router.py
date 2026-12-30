@@ -30,7 +30,7 @@ from app.middleware.subscription import get_action_cost, require_tier, require_c
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
 from app.services.email_service import language_of, send_interview_email, send_notification_email, wants_email_id
 from app.services.llm_service import generate_interview_questions
-from app.services import application_messages, application_workflow, calendar_file, company_workspace, cv_files, cv_versions, talent_pool_service
+from app.services import application_messages, application_workflow, calendar_file, company_workspace, cv_files, cv_versions, data_rights, retention, talent_pool_service
 from app.services.notify import job_hr_ids, notify
 
 logger = logging.getLogger(__name__)
@@ -284,6 +284,7 @@ async def _score_and_create_application(cv_id, cv_record, jd_data, job_id, curre
         "cover_letter_id": cover_letter_id,
         # set when HR reuses the CV of someone who applied to another job (talent pool A)
         "sourced_from_applicant_user_id": cv_record.get("_pool_applicant_user_id"),
+        **await retention.for_reused_cv(current_user.company_id, cv_record.get("_pool_applicant_user_id")),
     }
     app_id = await ApplicationRepository.create(application_record)
     return app_id, scoring_result
@@ -413,6 +414,7 @@ async def _map_batch(cv_ids, job_id, jd_data, current_user, scopes, progress):
                 "ai_score": scoring_result,
                 "applied_at": datetime.now(timezone.utc),
                 "sourced_from_applicant_user_id": cv_record.get("_pool_applicant_user_id"),
+                **await retention.for_reused_cv(current_user.company_id, cv_record.get("_pool_applicant_user_id")),
             }
 
             await ApplicationRepository.create(application_record)
@@ -732,6 +734,10 @@ async def set_onboarding(app_id: str, payload: OnboardingUpdate, current_user: C
     return {"status": "success", "message": f"Đã ghi nhận: {label}"}
 
 
+SYSTEM_REASONS = {"account_deleted": "Ứng viên xóa tài khoản", "data_erased": "Ứng viên xóa dữ liệu ứng tuyển",
+                  "processing_stopped": "Ứng viên ngừng cho xử lý dữ liệu", "company_closed": "Công ty ngừng dùng Verisem"}
+
+
 @router.get("/applications/{app_id}/history")
 async def application_history(app_id: str, current_user: CurrentUser = Depends(require_hr)):
     """Every status change with who made it and why; it was stored and shown nowhere."""
@@ -752,7 +758,7 @@ async def application_history(app_id: str, current_user: CurrentUser = Depends(r
         "rejection_reason": app.get("rejection_reason"),
         "history": [{"from_status": h.get("from_status"), "to_status": h.get("to_status"), "at": h.get("changed_at"),
                      "by": who(h.get("changed_by_user_id")),
-                     "reason": "Ứng viên xóa tài khoản" if h.get("reason") == "account_deleted" else h.get("reason")}
+                     "reason": SYSTEM_REASONS.get(h.get("reason"), h.get("reason"))}
                     for h in history]}}
 
 
@@ -762,7 +768,7 @@ async def get_messages(app_id: str, current_user: CurrentUser = Depends(require_
     app = await _managed_application(app_id, current_user)
     names = {u["id"]: u.get("full_name") for u in await UserRepository.find_many(
         {"company_id": current_user.company_id}, projection={"full_name": 1}, limit=0, include_deleted=True)}
-    return {"status": "success", "can_write": bool(app.get("applicant_user_id")),
+    return {"status": "success", "can_write": bool(app.get("applicant_user_id")) and not app.get("applicant_anonymized_at"),
             "data": await application_messages.read(app, application_messages.HR, names)}
 
 
@@ -1152,6 +1158,8 @@ async def get_ai_interview_questions(
             raise HTTPException(status_code=400, detail="Dữ liệu CV hoặc JD không tồn tại để sinh câu hỏi")
         if cv_record.get("erased_at"):
             raise HTTPException(status_code=410, detail="Ứng viên đã xóa tài khoản, nội dung CV không còn để sinh câu hỏi")
+        if app_record.get("applicant_anonymized_at") or await data_rights.stopped([cv_record.get("owner_user_id")]):
+            raise HTTPException(status_code=409, detail="Ứng viên không còn cho AI xử lý hồ sơ này")
 
         cv_text = cv_record.get("raw_text", "")
         jd_text = job_record.get("jd_search_text", "")
