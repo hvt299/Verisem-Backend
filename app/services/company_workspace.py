@@ -1,5 +1,5 @@
 """What only the HR of a company sees and shares: invitations still waiting (H7), message templates
-(H6), people not to contact again (H8) and the rule that the Owner approves offers (H5).
+(H6), people not to contact again (H8) and the rules that the Owner approves offers and new jobs (H5).
 
 Kept in one field of the company document (`hr_workspace`), so no collection is added. The field
 never leaves CompanyRepository: it is read only through load().
@@ -183,3 +183,11 @@ async def set_offer_approval(company_id: str, enabled: bool) -> None:
 
 async def offer_needs_approval(user) -> bool:
     return user.role == UserRole.HR_MEMBER.value and bool((await load(user.company_id)).get("offer_approval"))
+
+
+async def set_job_approval(company_id: str, enabled: bool) -> None:
+    await _write(company_id, {"$set": {f"{FIELD}.job_approval": enabled}})
+
+
+async def job_needs_approval(user) -> bool:
+    return user.role == UserRole.HR_MEMBER.value and bool((await load(user.company_id)).get("job_approval"))

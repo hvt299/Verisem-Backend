@@ -1,5 +1,5 @@
 """Tools shared by the HR of one company: invitations still waiting (H7), message templates (H6) and
-the offer approval rule (H5). The "do not contact" label (H8) is on /cv/pool."""
+the approval rules (H5). The "do not contact" label (H8) is on /cv/pool."""
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -34,7 +34,7 @@ class TemplateBody(BaseModel):
         return v.strip()
 
 
-class OfferApprovalBody(BaseModel):
+class ApprovalBody(BaseModel):
     enabled: bool
 
 
@@ -45,13 +45,13 @@ async def get_workspace(current_user: CurrentUser = Depends(require_hr)):
     templates = sorted(data.get("message_templates") or [], key=lambda t: t["name"].lower())
     return {"status": "success", "data": {
         "company_name": company.get("name") or "",
-        "offer_approval": bool(data.get("offer_approval")),
+        "offer_approval": bool(data.get("offer_approval")), "job_approval": bool(data.get("job_approval")),
         "message_templates": [{**{k: t.get(k) for k in ("id", "name", "kind", "body", "updated_at")},
                                "can_change": workspace.may_change(t, current_user)} for t in templates]}}
 
 
 @router.put("/offer-approval")
-async def set_offer_approval(payload: OfferApprovalBody, current_user: CurrentUser = Depends(require_hr)):
+async def set_offer_approval(payload: ApprovalBody, current_user: CurrentUser = Depends(require_hr)):
     _owner(current_user, "đổi quy định duyệt đề nghị")
     await workspace.set_offer_approval(current_user.company_id, payload.enabled)
     await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.COMPANY_UPDATED,
@@ -59,6 +59,17 @@ async def set_offer_approval(payload: OfferApprovalBody, current_user: CurrentUs
                      note="Bật duyệt đề nghị nhận việc" if payload.enabled else "Tắt duyệt đề nghị nhận việc")
     return {"status": "success", "message": "Thành viên cần bạn duyệt trước khi gửi đề nghị" if payload.enabled
             else "Thành viên được gửi đề nghị mà không cần duyệt"}
+
+
+@router.put("/job-approval")
+async def set_job_approval(payload: ApprovalBody, current_user: CurrentUser = Depends(require_hr)):
+    _owner(current_user, "đổi quy định duyệt tin")
+    await workspace.set_job_approval(current_user.company_id, payload.enabled)
+    await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.COMPANY_UPDATED,
+                     target_type="company", target_id=current_user.company_id,
+                     note="Bật duyệt tin tuyển dụng mới" if payload.enabled else "Tắt duyệt tin tuyển dụng mới")
+    return {"status": "success", "message": "Tin mới của thành viên cần bạn duyệt trước khi đăng" if payload.enabled
+            else "Thành viên được đăng tin mà không cần duyệt"}
 
 
 @router.post("/templates")

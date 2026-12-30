@@ -19,6 +19,18 @@ async def _applied_in_vietnam(query: dict, since: datetime) -> list:
     return [(t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(VN_TZ) for t in times]
 
 
+async def _per_vietnam_day(repository, field: str, since: datetime) -> Dict[str, int]:
+    """{"2026-12-31": 4}: documents per day in Vietnam. Counted here and not in the database, where
+    the day was the UTC one and the companies and jobs stopped at 100 days."""
+    counts: Dict[str, int] = {}
+    for row in await repository.find_many({"deleted_at": None, field: {"$gte": since}}, projection={field: 1}, limit=0):
+        at = row.get(field)
+        if isinstance(at, datetime):
+            day = f"{(at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(VN_TZ):%Y-%m-%d}"
+            counts[day] = counts.get(day, 0) + 1
+    return counts
+
+
 class AnalyticsService:
     
     @staticmethod
@@ -813,7 +825,7 @@ class AnalyticsService:
         # Helper for dates
         date_labels = []
         for i in range(days - 1, -1, -1):
-            day_obj = now - timedelta(days=i)
+            day_obj = now.astimezone(VN_TZ) - timedelta(days=i)
             mongo_date = day_obj.strftime("%Y-%m-%d")
             display_date = day_obj.strftime("%d/%m/%Y" if days > 90 else "%d/%m")
             date_labels.append({"mongo_date": mongo_date, "date": display_date})
@@ -837,17 +849,9 @@ class AnalyticsService:
                 status_chart.append({"name": "Tạm khóa", "value": count, "color": "#64748b"})
 
         # 2. Growth Chart (Users & Companies)
-        raw_users = await UserRepository.aggregate_users([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        user_dict = {item.get("_id"): item["count"] for item in raw_users}
+        user_dict = await _per_vietnam_day(UserRepository, "created_at", now - timedelta(days=days))
 
-        raw_companies = await CompanyRepository.aggregate_companies([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        comp_dict = {item.get("_id"): item["count"] for item in raw_companies}
+        comp_dict = await _per_vietnam_day(CompanyRepository, "created_at", now - timedelta(days=days))
 
         growth_chart = []
         for day in date_labels:
@@ -876,11 +880,7 @@ class AnalyticsService:
 
         # 4. Jobs Over Time & Jobs By Industry
         from app.repositories.job_repository import JobRepository
-        raw_jobs_time = await JobRepository.aggregate_jobs([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        job_time_dict = {item.get("_id"): item["count"] for item in raw_jobs_time}
+        job_time_dict = await _per_vietnam_day(JobRepository, "created_at", now - timedelta(days=days))
         
         job_trend_chart = []
         for day in date_labels:
@@ -920,11 +920,7 @@ class AnalyticsService:
 
         # 6. Applications Load & Funnel
         from app.repositories.application_repository import ApplicationRepository
-        raw_apps_time = await ApplicationRepository.aggregate_applications([
-            {"$match": {"deleted_at": None, "applied_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        app_time_dict = {item.get("_id"): item["count"] for item in raw_apps_time}
+        app_time_dict = await _per_vietnam_day(ApplicationRepository, "applied_at", now - timedelta(days=days))
         
         system_load_chart = []
         for day in date_labels:
@@ -982,11 +978,7 @@ class AnalyticsService:
 
         # 8. Support Tickets
         from app.repositories.support_ticket_repository import SupportTicketRepository
-        raw_tickets_time = await SupportTicketRepository.aggregate_tickets([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        ticket_time_dict = {item.get("_id"): item["count"] for item in raw_tickets_time}
+        ticket_time_dict = await _per_vietnam_day(SupportTicketRepository, "created_at", now - timedelta(days=days))
         
         ticket_trend_chart = []
         for day in date_labels:

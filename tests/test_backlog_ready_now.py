@@ -425,3 +425,114 @@ def test_sitemap_and_untracked_job(client, db, company, job):  # noqa: F811
     run(db.jobs.update_one({"_id": ObjectId(job)}, {"$set": _payload(company["id"])}))
     assert client.get(f"{API}/jobs/public/{job}", params={"track": False}).status_code == 200
     assert not run(db.jobs.find_one({"_id": ObjectId(job)})).get("view_count")
+
+
+# ---------------------------------------------------------------- what the first round left open
+
+def _job(db, job_id):
+    return run(db.jobs.find_one({"_id": ObjectId(job_id)}))
+
+
+@pytest.fixture
+def draft(client, db, company, member, posting, an):  # noqa: F811
+    """A member's new job, in a company where the Owner posts them; `an` follows the company."""
+    run(db.saved_companies.insert_one({"applicant_user_id": an["id"], "company_id": company["id"], "deleted_at": None}))
+    rule = f"{API}/companies/workspace/job-approval"
+    assert client.put(rule, json={"enabled": True}, headers=member["h"]).status_code == 403
+    assert client.put(rule, json={"enabled": True}, headers=company["h"]).status_code == 200
+    r = client.post(f"{API}/jobs", json=_payload(company["id"]), headers=member["h"])
+    assert r.json()["pending_approval"], r.text
+    return r.json()["job_id"]
+
+
+def test_owner_posts_a_members_job(client, db, company, member, draft, an):  # noqa: F811
+    url = f"{API}/jobs/{draft}"
+    assert _job(db, draft)["status"] == "draft" and "Tin tuyển dụng chờ duyệt" in _notes(db, company["owner_id"])
+    assert _notes(db, an["id"]) == [] and client.get(f"{API}/jobs/public/{draft}").status_code == 404
+    assert client.get(f"{API}/jobs/public/list").json()["total"] == 0
+    assert client.get(f"{API}/jobs/quota/active", headers=company["h"]).json()["active_jobs"] == 0
+    # the member cannot post it by "opening" it, and there is nothing to close
+    r = client.patch(f"{url}/status", json={"status": "open"}, headers=member["h"])
+    assert r.json()["job_status"] == "draft" and _job(db, draft)["status"] == "draft"
+    assert client.patch(f"{url}/status", json={"status": "closed"}, headers=company["h"]).status_code == 409
+
+    assert client.post(f"{url}/return", json={"reason": "Sai"}, headers=member["h"]).status_code == 403
+    assert client.post(f"{url}/return", json={"reason": " "}, headers=company["h"]).status_code == 400
+    assert client.post(f"{url}/return", json={"reason": "Thiếu mức lương"}, headers=company["h"]).status_code == 200
+    assert client.post(f"{url}/return", json={"reason": "Lần nữa"}, headers=company["h"]).status_code == 409
+    seen = client.get(f"{url}/ranking", headers=member["h"]).json()["job_info"]["posting_request"]
+    assert seen["reason"] == "Thiếu mức lương" and seen["requested_by"] == "Bình"
+    assert "Tin tuyển dụng cần sửa lại" in _notes(db, member["id"])
+
+    # correcting it asks again and costs no edit (the plan of this test has none)
+    r = client.put(url, json=_payload(company["id"], description="Lương 20 triệu"), headers=member["h"])
+    assert r.status_code == 200 and "Owner duyệt" in r.json()["message"], r.text
+    assert _job(db, draft)["posting_request"]["status"] == "pending" and not _job(db, draft).get("edit_count")
+    assert _notes(db, company["owner_id"]).count("Tin tuyển dụng chờ duyệt") == 2
+
+    before = _job(db, draft)["created_at"]
+    assert client.patch(f"{url}/status", json={"status": "open"}, headers=company["h"]).json()["job_status"] == "open"
+    posted = _job(db, draft)
+    assert posted["status"] == "open" and "posting_request" not in posted and posted["created_at"] >= before
+    assert "Tin tuyển dụng đã được đăng" in _notes(db, member["id"]) and "Acme có việc mới" in _notes(db, an["id"])
+    # posted once: the member may close and reopen it as before
+    for status in ("closed", "open"):
+        assert client.patch(f"{url}/status", json={"status": status}, headers=member["h"]).json()["job_status"] == status
+
+
+def test_only_the_deadline_is_corrected(client, db, company, member, draft):  # noqa: F811
+    client.post(f"{API}/jobs/{draft}/return", json={"reason": "Hạn quá gần"}, headers=company["h"])
+    r = client.put(f"{API}/jobs/{draft}", json={**_payload(company["id"]), "deadline": _now(days=20).isoformat()}, headers=member["h"])
+    assert "Owner duyệt" in r.json()["message"] and _job(db, draft)["posting_request"]["status"] == "pending"
+
+
+def test_job_approval_edges(client, db, company, member, draft, make_user):  # noqa: F811
+    # the Owner's own job needs nobody
+    r = client.post(f"{API}/jobs", json=_payload(company["id"], title="Của Owner"), headers=company["h"]).json()
+    assert "pending_approval" not in r and _job(db, r["job_id"])["status"] == "open"
+    # an administrator's lock does not turn the draft into a closed job that a member could open
+    _, admin = make_user("admin", email="admin@verisem.vn")
+    from app.services.domain.admin_service import AdminService
+    who = type("A", (), {"id": str(ObjectId()), "role": "admin"})()
+    run(AdminService.suspend_job(draft, "Tin lừa đảo", who))
+    assert _job(db, draft)["status"] == "draft"
+    assert client.patch(f"{API}/jobs/{draft}/status", json={"status": "open"}, headers=company["h"]).status_code == 409
+    run(AdminService.unlock_job(draft, who))
+    # past its deadline it cannot be posted
+    run(db.jobs.update_one({"_id": ObjectId(draft)}, {"$set": {"deadline": _now(days=-1)}}))
+    assert client.patch(f"{API}/jobs/{draft}/status", json={"status": "open"}, headers=company["h"]).status_code == 400
+    run(db.jobs.update_one({"_id": ObjectId(draft)}, {"$set": {"deadline": None}}))
+    # the rule is off again: the member posts the draft
+    client.put(f"{API}/companies/workspace/job-approval", json={"enabled": False}, headers=company["h"])
+    assert client.patch(f"{API}/jobs/{draft}/status", json={"status": "open"}, headers=member["h"]).json()["job_status"] == "open"
+
+
+def test_saved_lists_go_past_100_newest_first(client, db, company, an):  # noqa: F811
+    jobs = [ObjectId() for _ in range(130)]
+    run(db.jobs.insert_many([{"_id": j, "title": f"Việc {i}", "company_id": company["id"], "status": "open", "deleted_at": None,
+                              "assigned_hr_ids": ["x"]} for i, j in enumerate(jobs)]))
+    run(db.saved_jobs.insert_many([{"user_id": an["id"], "job_id": str(j), "deleted_at": None, "created_at": _now(days=-i)}
+                                   for i, j in enumerate(jobs)]))
+    data = client.get(f"{API}/apply/saved-jobs/list", headers=an["h"]).json()["data"]
+    assert [d["title"] for d in data] == [f"Việc {i}" for i in range(130)]
+    assert data[0]["company_name"] == "Acme" and "assigned_hr_ids" not in data[0]
+    more = [ObjectId() for _ in range(110)]
+    run(db.companies.insert_many([{"_id": c, "name": f"Cty {i}", "deleted_at": None} for i, c in enumerate(more)]))
+    run(db.saved_companies.insert_many([{"applicant_user_id": an["id"], "company_id": str(c), "deleted_at": None,
+                                         "created_at": _now(days=-i)} for i, c in enumerate(more)]))
+    data = client.get(f"{API}/apply/saved-companies/list", headers=an["h"]).json()["data"]
+    assert [d["name"] for d in data] == [f"Cty {i}" for i in range(110)]
+
+
+def test_admin_charts_use_the_day_in_vietnam(db, company, job):  # noqa: F811
+    from app.repositories.application_repository import ApplicationRepository
+    from app.services.analytics_service import VN_TZ, AnalyticsService, _per_vietnam_day
+    # 20:00 UTC is already the next day in Vietnam
+    at = datetime.now(timezone.utc).replace(hour=20, minute=0, second=0, microsecond=0) - timedelta(days=3)
+    run(db.applications.insert_many([{"job_id": job, "deleted_at": None, "status": "new", "applied_at": t}
+                                     for t in (at, at + timedelta(hours=1), at - timedelta(hours=8))]))
+    counts = run(_per_vietnam_day(ApplicationRepository, "applied_at", at - timedelta(days=5)))
+    assert counts == {f"{at.astimezone(VN_TZ):%Y-%m-%d}": 2, f"{at:%Y-%m-%d}": 1}
+    chart = run(AnalyticsService.get_admin_system_analytics(14))["charts"]["system_load"]
+    assert {d["date"]: d["cv_received"] for d in chart}[f"{at.astimezone(VN_TZ):%d/%m}"] == 2
+    assert chart[-1]["date"] == f"{datetime.now(VN_TZ):%d/%m}" and len(chart) == 14

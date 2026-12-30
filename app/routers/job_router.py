@@ -17,7 +17,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
-from app.services import application_messages, candidate_export, cv_files, job_changes, response_time
+from app.services import application_messages, candidate_export, company_workspace, cv_files, job_changes, job_posting, response_time
 from app.services.application_workflow import candidate_name
 from app.services.notify import notify, tell_followers
 from app.services.audit_service import log_action
@@ -27,7 +27,7 @@ from app.core.html_sanitizer import sanitize_rich_html
 from fastapi import Request, Response
 from fastapi.responses import FileResponse
 from app.core.security import ensure_job_manager, require_qstash_signature
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 RICH_TEXT_JOB_FIELDS = ("description", "requirements", "benefits", "other_info")
 # Changing only these does not use an edit of max_job_edits and does not re-score (P3 3.5).
@@ -177,7 +177,14 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
         "jd_vector_ref": jd_vector
     })
     
+    needs_approval = await company_workspace.job_needs_approval(current_user)
+    if needs_approval:
+        job_dict.update(status=JobStatus.DRAFT.value, posting_request=job_posting.request_by(current_user))
+
     job_id = await JobRepository.create(job_dict)
+    if needs_approval:
+        await job_posting.tell_owners(job_id, job_dict, current_user)
+        return {"message": job_posting.WAITING_MESSAGE, "job_id": job_id, "semantic_ready": bool(jd_vector), "pending_approval": True}
     background_tasks.add_task(tell_followers, company, job_id, job.title)
     return {"message": "Tạo chiến dịch thành công", "job_id": job_id, "semantic_ready": bool(jd_vector)}
 
@@ -269,6 +276,7 @@ async def update_job(
     _check_job_input(update_data, existing_job)
     max_edits = features.get("max_job_edits", 5)
     current_edits = existing_job.get("edit_count", 0)
+    is_draft = existing_job.get("status") == JobStatus.DRAFT.value  # waits for the Owner: correcting it costs no edit
 
     update_data = job_update.model_dump()
     _check_gender(update_data)
@@ -319,12 +327,15 @@ async def update_job(
     if changed <= LABEL_ONLY_FIELDS | {"status"}:
         await JobRepository.update(job_id, {**{k: update_data[k] for k in changed},
                                             "updated_at": datetime.now(timezone.utc)}, extra_query=scope_filter)
+        if await job_posting.ask_again(job_id, existing_job, current_user):
+            return {"status": "success", "message": job_posting.WAITING_MESSAGE, "rescore": "unchanged"}
         return {"status": "success", "message": "Đã cập nhật chiến dịch (không tính lượt sửa)." + reopen_note,
                 "rescore": "unchanged"}
 
-    if current_edits >= max_edits:
+    if current_edits >= max_edits and not is_draft:
         raise HTTPException(status_code=403, detail=f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
-    update_data["edit_count"] = current_edits + 1
+    if not is_draft:
+        update_data["edit_count"] = current_edits + 1
 
     compressed_jd = compress_jd_data(update_data)
     
@@ -359,6 +370,11 @@ async def update_job(
         before_state=before_state,
         after_state=after_state
     )
+
+    if is_draft:
+        asked = await job_posting.ask_again(job_id, {**existing_job, "title": update_data["title"]}, current_user)
+        if not await ApplicationRepository.count_documents({"job_id": job_id}):
+            return {"status": "success", "message": job_posting.WAITING_MESSAGE if asked else "Đã lưu tin.", "rescore": "unchanged"}
 
     max_rescores = features.get("max_rescores_per_job", 2)
     current_rescores = existing_job.get("rescore_count", 0)
@@ -407,10 +423,12 @@ async def set_job_status(
     response: Response,
     job_id: str,
     payload: JobStatusRequest,
+    background_tasks: BackgroundTasks,
     current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
-    """Close a job (no new applications, every candidate is kept) or open it again."""
+    """Close a job (no new applications, every candidate is kept) or open it again. Opening a draft
+    posts it (H5); a member who needs the Owner's approval only asks for it."""
     job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
@@ -419,6 +437,12 @@ async def set_job_status(
         raise HTTPException(status_code=409, detail="Tin đang bị quản trị viên khóa. Vui lòng gửi yêu cầu qua trang Hỗ trợ.")
     if job.get("status") == payload.status:
         return {"status": "success", "job_status": payload.status, "message": "Tin đã ở trạng thái này."}
+    is_draft = job.get("status") == JobStatus.DRAFT.value
+    if is_draft and payload.status == JobStatus.CLOSED.value:
+        raise HTTPException(status_code=409, detail="Tin này chưa đăng nên không cần đóng. Bạn có thể xóa tin.")
+    if is_draft and await company_workspace.job_needs_approval(current_user):
+        await job_posting.ask_again(job_id, job, current_user)
+        return {"status": "success", "job_status": JobStatus.DRAFT.value, "message": job_posting.WAITING_MESSAGE}
 
     now = datetime.now(timezone.utc)
     changes = {"status": payload.status, "updated_at": now, "closed_at": now}
@@ -433,15 +457,46 @@ async def set_job_status(
         if limit_error:
             raise HTTPException(status_code=403, detail=limit_error)
 
-    await JobRepository.update(job_id, changes, extra_query=scope_filter)
+    if is_draft:
+        # The day applicants see is the day it was posted. The status in the query: posted once only.
+        if not await JobRepository.update_custom({"_id": ObjectId(job_id), "status": JobStatus.DRAFT.value},
+                                                 {"$set": {**changes, "created_at": now}, "$unset": {"posting_request": ""}}):
+            raise HTTPException(status_code=409, detail="Tin này vừa được xử lý. Hãy tải lại trang.")
+        await job_posting.tell_posted(job_id, job, current_user)
+        background_tasks.add_task(tell_followers, company, job_id, job.get("title") or "")
+    else:
+        await JobRepository.update(job_id, changes, extra_query=scope_filter)
     await log_action(
         actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.JOB_UPDATED,
         target_type="job", target_id=job_id,
-        note="Mở lại tin tuyển dụng" if payload.status == JobStatus.OPEN.value else "Đóng tin tuyển dụng",
+        note="Đăng tin tuyển dụng" if is_draft else "Mở lại tin tuyển dụng" if payload.status == JobStatus.OPEN.value else "Đóng tin tuyển dụng",
         before_state={"status": job.get("status")}, after_state={"status": payload.status})
     return {"status": "success", "job_status": payload.status,
-            "message": "Đã mở lại tin." if payload.status == JobStatus.OPEN.value
+            "message": "Đã đăng tin." if is_draft else "Đã mở lại tin." if payload.status == JobStatus.OPEN.value
             else "Đã đóng tin. Hồ sơ ứng viên được giữ nguyên."}
+
+
+class ReturnRequest(BaseModel):
+    reason: str = Field(..., max_length=500)
+
+
+@router.post("/{job_id}/return")
+async def return_job(job_id: str, payload: ReturnRequest, current_user: CurrentUser = Depends(require_hr),
+                     scope_filter: dict = Depends(get_scope_filter)):
+    """H5: the Owner sends a draft back to its writer with the reason."""
+    if current_user.role != UserRole.HR_OWNER.value:
+        raise HTTPException(status_code=403, detail="Chỉ Owner mới trả lại được tin")
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
+    if not payload.reason.strip():
+        raise HTTPException(status_code=400, detail="Hãy ghi lý do để người soạn biết cần sửa gì")
+    if (job.get("posting_request") or {}).get("status") != "pending" or not await job_posting.give_back(
+            job_id, job, payload.reason.strip(), current_user):
+        raise HTTPException(status_code=409, detail="Tin này không còn chờ duyệt. Hãy tải lại trang.")
+    await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.JOB_UPDATED,
+                     target_type="job", target_id=job_id, note="Trả lại tin chờ duyệt")
+    return {"status": "success", "message": "Đã trả lại tin cho người soạn"}
 
 
 @router.delete("/{job_id}", dependencies=[Depends(require_hr)])
@@ -559,7 +614,8 @@ async def get_job_ranking(job_id: str,
         
         leaderboard.append(app)
     await _attach_cover_letters(leaderboard)
-    await _name_offer_senders(leaderboard)
+    await _name_senders([a["offer_request"] for a in leaderboard if a.get("offer_request")]
+                        + ([job["posting_request"]] if job.get("posting_request") else []))
     job["num_applications"] = total  # the stored counter is never updated (live_job_counts)
 
     job["id"] = job.get("id") or str(job.pop("_id", ""))
@@ -840,10 +896,8 @@ async def get_public_job_detail(job_id: str, request: Request,
     return job
 
 
-async def _name_offer_senders(applications: list) -> None:
-    """H5: the Owner sees who prepared the offer that waits for approval."""
-    from app.repositories.user_repository import UserRepository
-    waiting = [a["offer_request"] for a in applications if a.get("offer_request")]
+async def _name_senders(waiting: list) -> None:
+    """H5: the Owner sees who wrote the offer or the job that waits for approval."""
     ids = [ObjectId(r["requested_by_user_id"]) for r in waiting if ObjectId.is_valid(r.get("requested_by_user_id") or "")]
     names = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
         {"_id": {"$in": ids}}, projection={"full_name": 1, "email": 1}, limit=0, include_deleted=True)} if ids else {}

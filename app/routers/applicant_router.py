@@ -1204,40 +1204,21 @@ async def unsave_job(job_id: str, current_applicant: CurrentUser = Depends(requi
 
 @router.get("/saved-jobs/list")
 async def get_saved_jobs(current_applicant: CurrentUser = Depends(require_applicant)):
+    """Every saved job, the last one saved first (the list used to stop at 100, in no order)."""
+    from app.repositories.job_repository import JobRepository
     from app.services.public_job_search import PUBLIC_JOB_PROJECTION
     saved = await SavedJobRepository.get_by_user_id(current_applicant.id)
-    job_ids = [s["job_id"] for s in saved]
-    from app.repositories.job_repository import JobRepository
-    from app.database.config import Collections
-    from bson import ObjectId
-    
-    if not job_ids:
-        return {"status": "success", "data": []}
-        
-    pipeline = [
-        {"$match": {"_id": {"$in": [ObjectId(jid) for jid in job_ids]}}},
-        {
-            "$lookup": {
-                "from": Collections.COMPANIES,
-                "let": {"c_id": {"$toObjectId": "$company_id"}},
-                "pipeline": [
-                    {"$match": {"$expr": {"$eq": ["$_id", "$$c_id"]}}},
-                    {"$project": {"name": 1, "logo_url": 1}}
-                ],
-                "as": "company_info"
-            }
-        },
-        {"$unwind": {"path": "$company_info", "preserveNullAndEmptyArrays": True}}
-    ]
-    jobs = await JobRepository.aggregate_jobs(pipeline)
-    for j in jobs:
-        j["id"] = j.get("id") or str(j.pop("_id", ""))
-        j["company_name"] = j.get("company_info", {}).get("name", "Công ty Ẩn danh")
-        j["company_logo"] = j.get("company_info", {}).get("logo_url")
-        j.pop("company_info", None)
-        for field in PUBLIC_JOB_PROJECTION:  # the HR side of the job: its team, scoring, talent search results
-            j.pop(field, None)
-    return {"status": "success", "data": jobs}
+    job_ids = [s["job_id"] for s in saved if ObjectId.is_valid(s.get("job_id") or "")]
+    jobs = {j["id"]: j for j in await JobRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in job_ids]}}, projection=PUBLIC_JOB_PROJECTION, limit=0)} if job_ids else {}
+    company_ids = {j["company_id"] for j in jobs.values() if ObjectId.is_valid(j.get("company_id") or "")}
+    companies = {c["id"]: c for c in await CompanyRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in company_ids]}}, projection={"name": 1, "logo_url": 1}, limit=0,
+        include_deleted=True)} if company_ids else {}
+    for job in jobs.values():
+        company = companies.get(job.get("company_id")) or {}
+        job["company_name"], job["company_logo"] = company.get("name") or "Công ty Ẩn danh", company.get("logo_url")
+    return {"status": "success", "data": [jobs[i] for i in dict.fromkeys(job_ids) if i in jobs]}
 
 # COR-17: there used to be two route sets for following a company (POST with a body and
 # POST /{company_id}; two DELETE /{company_id}). FastAPI kept the first DELETE and the second
@@ -1277,4 +1258,5 @@ async def get_saved_companies(current_applicant: CurrentUser = Depends(require_a
     from app.routers.company_router import PUBLIC_HIDDEN_FIELDS
     companies = await CompanyRepository.find_many({"_id": {"$in": [ObjectId(cid) for cid in company_ids]}},
                                                   projection=PUBLIC_HIDDEN_FIELDS, limit=0)
-    return {"status": "success", "data": companies}
+    order = {company_id: i for i, company_id in reversed(list(enumerate(company_ids)))}
+    return {"status": "success", "data": sorted(companies, key=lambda c: order[c["id"]])}

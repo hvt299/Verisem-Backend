@@ -639,7 +639,8 @@ class AdminService:
         if not job:
             raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
             
-        await JobRepository.update(job_id, {"status": JobStatus.CLOSED.value, "is_suspended": True, "suspend_reason": reason,
+        await JobRepository.update(job_id, {"status": JobStatus.DRAFT.value if job.get("status") == JobStatus.DRAFT.value else JobStatus.CLOSED.value,
+                                            "is_suspended": True, "suspend_reason": reason,
                                             "closed_at": datetime.now(timezone.utc)})
         await notify(await job_hr_ids(job), "Tin tuyển dụng bị khóa",
                      f"Tin '{job.get('title')}' bị quản trị viên khóa. Lý do: {reason}", f"/hr/jobs/{job_id}", kind="error",
