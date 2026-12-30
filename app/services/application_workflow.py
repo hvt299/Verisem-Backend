@@ -147,8 +147,8 @@ async def cancel_open_rounds(application_id: str, reason: str) -> int:
 # Stale applications (P3, decided 07/12): an application still "new" or "reviewing" on a job that
 # expired or was closed more than STALE_AFTER_DAYS ago becomes "expired", so the candidate is not
 # left waiting forever. HR can still move it back to "reviewing" (TRANSITIONS above).
-# The job ended at its deadline when it expired; a closed job has no close date, so updated_at
-# (the close is its last change) is used.
+# The job ended at its deadline when it expired, or at closed_at; jobs closed before that field
+# existed (and those closed by an administrator) use updated_at.
 # ---------------------------------------------------------------------
 STALE_AFTER_DAYS = 30
 STALE_REASON = "Tin tuyển dụng đã đóng hoặc hết hạn quá 30 ngày, đơn chưa được xử lý"
@@ -159,7 +159,7 @@ def job_ended_at(job: dict) -> Optional[datetime]:
     if job.get("status") == JobStatus.EXPIRED.value:
         return as_utc(job.get("deadline")) or as_utc(job.get("updated_at"))
     if job.get("status") == JobStatus.CLOSED.value:
-        return as_utc(job.get("updated_at"))
+        return as_utc(job.get("closed_at") or job.get("updated_at"))
     return None
 
 
@@ -173,7 +173,7 @@ async def expire_stale_applications(now: Optional[datetime] = None) -> int:
     db = get_db()
     jobs = await db[Collections.JOBS].find(
         {"status": {"$in": [JobStatus.EXPIRED.value, JobStatus.CLOSED.value]}},
-        {"status": 1, "deadline": 1, "updated_at": 1, "title": 1}).to_list(None)
+        {"status": 1, "deadline": 1, "updated_at": 1, "closed_at": 1, "title": 1}).to_list(None)
     stale = {str(j["_id"]): j for j in jobs if (job_ended_at(j) or now) < cutoff}
     if not stale:
         return 0

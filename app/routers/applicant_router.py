@@ -839,11 +839,17 @@ async def delete_cover_letter(cl_id: str, current_applicant: CurrentUser = Depen
     cl_record = await CoverLetterRepository.find_one({"_id": ObjectId(cl_id), "owner_user_id": current_applicant.id})
     if not cl_record:
         raise HTTPException(status_code=404, detail="Không tìm thấy Thư giới thiệu")
-        
+
+    # Like a CV (BUG-08): a letter already sent to an employer stays with that application.
+    owner = {"owner_user_id": current_applicant.id}
+    if await ApplicationRepository.count_documents({"cover_letter_id": cl_id}):
+        await CoverLetterRepository.delete(cl_id, extra_query=owner)  # soft delete, the file is kept
+        return {"status": "success",
+                "message": "Đã xóa Thư giới thiệu khỏi thư viện. Bản đã nộp vẫn được giữ cho nhà tuyển dụng của các đơn ứng tuyển."}
+
     if cl_record.get("file_url"):
         await delete_file_from_cloudinary(cl_record["file_url"])
-        
-    await CoverLetterRepository.delete(cl_id, scope_filter={"owner_user_id": current_applicant.id})
+    await CoverLetterRepository.delete(cl_id, extra_query=owner, hard_delete=True)
     return {"status": "success", "message": "Đã xóa Thư giới thiệu khỏi thư viện cá nhân"}
 
 @router.get("/dashboard/metrics")

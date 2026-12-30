@@ -1,9 +1,8 @@
-import csv
-import io
 from fastapi import APIRouter, Depends, HTTPException, Body, BackgroundTasks, Query
 from typing import List, Literal, Optional, Dict, Any
 from datetime import datetime, timezone
 from bson import ObjectId
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.security import ensure_job_manager, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter, get_job_scope_filter
 from app.middleware.subscription import get_company_plan_features, require_tier
@@ -18,6 +17,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
+from app.services import candidate_export
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
 from app.middleware.rate_limit import limiter, user_key, company_key
@@ -28,7 +28,11 @@ from pydantic import BaseModel
 
 RICH_TEXT_JOB_FIELDS = ("description", "requirements", "benefits", "other_info")
 # Changing only these does not use an edit of max_job_edits and does not re-score (P3 3.5).
-LABEL_ONLY_FIELDS = {"department_id", "is_hot"}
+# The deadline is not part of the AI scoring either: extending a job must stay possible after the
+# last edit of the plan, or an expired job could never be reopened.
+LABEL_ONLY_FIELDS = {"department_id", "is_hot", "deadline"}
+# _id breaks ties, so that the pages of the ranking never repeat or skip a candidate.
+RANKING_SORT = {"ai_score.total_score": -1, "_id": 1}
 
 
 async def _valid_department(department_id, company_id):
@@ -44,22 +48,31 @@ async def _valid_department(department_id, company_id):
 router = APIRouter(prefix="/api/v1/jobs", tags=["Job Management & Ranking"])
 
 
+def _deadline_passed(deadline) -> bool:
+    if isinstance(deadline, str):
+        deadline = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
+    if not deadline:
+        return False
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+    return deadline <= datetime.now(timezone.utc)
+
+
+async def _active_job_limit_error(company_id: str) -> Optional[str]:
+    """Why the company cannot have one more open job, or None."""
+    max_active = (await get_company_plan_features(company_id)).get("max_active_jobs", 3)
+    active = await JobRepository.count_documents({"company_id": company_id, "status": JobStatus.OPEN.value})
+    if active >= max_active:
+        return f"Công ty đã đạt giới hạn mở tối đa {max_active} chiến dịch cùng lúc. Vui lòng nâng cấp gói cước."
+    return None
+
+
 @router.post("/")
 @limiter.limit("30/minute", key_func=user_key)
 async def create_job(request: Request, response: Response, job: JobCreateEnterprise, current_user: CurrentUser = Depends(require_hr)):
-    features = await get_company_plan_features(current_user.company_id)
-    max_active = features.get("max_active_jobs", 3)
-    
-    active_jobs = await JobRepository.count_documents({
-        "company_id": current_user.company_id, 
-        "status": JobStatus.OPEN.value
-    })
-    
-    if active_jobs >= max_active:
-        raise HTTPException(
-            status_code=403, 
-            detail=f"Công ty đã đạt giới hạn mở tối đa {max_active} chiến dịch cùng lúc. Vui lòng nâng cấp gói cước."
-        )
+    limit_error = await _active_job_limit_error(current_user.company_id)
+    if limit_error:
+        raise HTTPException(status_code=403, detail=limit_error)
     
     job_dict = job.model_dump()
     for field in RICH_TEXT_JOB_FIELDS:
@@ -129,6 +142,13 @@ async def get_my_jobs(scope_filter: dict = Depends(get_job_scope_filter)):
     names = {c["id"]: c.get("name") for c in companies}
     for job in jobs:
         job["company_name"] = names.get(job.get("company_id")) or "Công ty Ẩn danh"
+    # Live count for the job cards (they used to download the whole ranking of every job).
+    counts = {row["_id"]: row["n"] for row in await ApplicationRepository.aggregate_applications([
+        {"$match": {"job_id": {"$in": [job["id"] for job in jobs]}}},
+        {"$group": {"_id": "$job_id", "n": {"$sum": 1}}},
+    ])} if jobs else {}
+    for job in jobs:
+        job["num_applications"] = counts.get(job["id"], 0)
     return jobs
 
 @router.get("/{job_id}", response_model=HRJobResponse, dependencies=[Depends(require_hr_or_admin)])
@@ -208,10 +228,26 @@ async def update_job(
     changed = {k for k, v in update_data.items() if existing_job.get(k) != v}
     if not changed:
         return {"status": "success", "message": "Không có thay đổi nào để lưu.", "rescore": "unchanged"}
-    if changed <= LABEL_ONLY_FIELDS:
+
+    # A new deadline reopens a job that had expired. Before, the job stayed "expired": hidden from
+    # applicants while the HR pages showed it as open.
+    reopen_note = ""
+    if existing_job.get("status") == JobStatus.EXPIRED.value and not _deadline_passed(update_data.get("deadline")):
+        limit_error = await _active_job_limit_error(existing_job.get("company_id"))
+        if existing_job.get("is_suspended"):
+            reopen_note = " Tin đang bị quản trị viên khóa nên chưa mở lại."
+        elif limit_error:
+            reopen_note = f" Tin chưa mở lại: {limit_error}"
+        else:
+            update_data["status"] = JobStatus.OPEN.value
+            changed.add("status")
+            reopen_note = " Tin đã mở lại."
+
+    if changed <= LABEL_ONLY_FIELDS | {"status"}:
         await JobRepository.update(job_id, {**{k: update_data[k] for k in changed},
                                             "updated_at": datetime.now(timezone.utc)}, extra_query=scope_filter)
-        return {"status": "success", "message": "Đã cập nhật chiến dịch (không tính lượt sửa).", "rescore": "unchanged"}
+        return {"status": "success", "message": "Đã cập nhật chiến dịch (không tính lượt sửa)." + reopen_note,
+                "rescore": "unchanged"}
 
     if current_edits >= max_edits:
         raise HTTPException(status_code=403, detail=f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
@@ -259,20 +295,104 @@ async def update_job(
         message = (f"Cập nhật JD thành công. Chiến dịch đã dùng hết {max_rescores} lượt chấm lại tự động "
                    "của gói cước, điểm hiện tại của ứng viên được giữ nguyên.")
 
-    return {"status": "success", "message": message, "rescore": mode}
+    return {"status": "success", "message": message + reopen_note, "rescore": mode}
+
+
+class JobStatusRequest(BaseModel):
+    status: Literal["open", "closed"]
+
+
+@router.patch("/{job_id}/status")
+@limiter.limit("30/minute", key_func=user_key)
+async def set_job_status(
+    request: Request,
+    response: Response,
+    job_id: str,
+    payload: JobStatusRequest,
+    current_user: CurrentUser = Depends(require_hr),
+    scope_filter: dict = Depends(get_scope_filter)
+):
+    """Close a job (no new applications, every candidate is kept) or open it again."""
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
+    await ensure_job_manager(job_id, current_user)
+    if job.get("is_suspended"):
+        raise HTTPException(status_code=409, detail="Tin đang bị quản trị viên khóa. Vui lòng gửi yêu cầu qua trang Hỗ trợ.")
+    if job.get("status") == payload.status:
+        return {"status": "success", "job_status": payload.status, "message": "Tin đã ở trạng thái này."}
+
+    now = datetime.now(timezone.utc)
+    changes = {"status": payload.status, "updated_at": now, "closed_at": now}
+    if payload.status == JobStatus.OPEN.value:
+        changes["closed_at"] = None
+        if _deadline_passed(job.get("deadline")):
+            raise HTTPException(status_code=400, detail="Hạn nộp đã qua. Hãy sửa hạn nộp sang ngày mới rồi mở lại tin.")
+        company = await CompanyRepository.get_by_id(job.get("company_id"))
+        if not company or company.get("status") != CompanyStatus.VERIFIED.value:
+            raise HTTPException(status_code=403, detail="Công ty chưa được xác thực (KYC) nên chưa mở tin được.")
+        limit_error = await _active_job_limit_error(job.get("company_id"))
+        if limit_error:
+            raise HTTPException(status_code=403, detail=limit_error)
+
+    await JobRepository.update(job_id, changes, extra_query=scope_filter)
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.JOB_UPDATED,
+        target_type="job", target_id=job_id,
+        note="Mở lại tin tuyển dụng" if payload.status == JobStatus.OPEN.value else "Đóng tin tuyển dụng",
+        before_state={"status": job.get("status")}, after_state={"status": payload.status})
+    return {"status": "success", "job_status": payload.status,
+            "message": "Đã mở lại tin." if payload.status == JobStatus.OPEN.value
+            else "Đã đóng tin. Hồ sơ ứng viên được giữ nguyên."}
+
 
 @router.delete("/{job_id}", dependencies=[Depends(require_hr)])
 async def delete_job(job_id: str, current_user: CurrentUser = Depends(require_hr), scope_filter: dict = Depends(get_scope_filter)):
+    """Only a job without applications. Deleting used to erase every application with it, so the
+    applicants lost their history and the company lost the record of whom it hired."""
     await ensure_job_manager(job_id, current_user)
+    if not await JobRepository.get_by_id(job_id, extra_query=scope_filter):
+        raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền xóa")
+    applications = await ApplicationRepository.count_documents({"job_id": job_id})
+    if applications:
+        raise HTTPException(status_code=409, detail=f"Tin đã có {applications} hồ sơ ứng tuyển nên không xóa được. "
+                                                    "Hãy đóng tin để ngừng nhận hồ sơ mới.")
     deleted_count = await JobRepository.delete(job_id, extra_query=scope_filter)
     if deleted_count == 0:
         raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền xóa")
         
-    await ApplicationRepository.delete_many({"job_id": job_id})
-    return {"status": "success", "message": "Đã xóa chiến dịch. CV ứng viên vẫn được bảo lưu trong Kho hồ sơ."}
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.JOB_DELETED,
+        target_type="job", target_id=job_id, note="Xóa tin chưa có hồ sơ ứng tuyển")
+    return {"status": "success", "message": "Đã xóa chiến dịch."}
 
-@router.get("/{job_id}/ranking", dependencies=[Depends(require_hr_or_admin)])
-async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_filter),
+
+async def _attach_cover_letters(applications: list) -> None:
+    """Add `cover_letter` {name, file_url} to the applications sent with one. A letter the applicant
+    removed from their library afterwards is still part of the application (include_deleted). It
+    must belong to that applicant, or to the company when HR attached it."""
+    from app.repositories.cover_letter_repository import CoverLetterRepository
+    ids = {a["cover_letter_id"] for a in applications if ObjectId.is_valid(a.get("cover_letter_id") or "")}
+    letters = {c["id"]: c for c in await CoverLetterRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in ids]}}, limit=0, include_deleted=True)} if ids else {}
+    for a in applications:
+        letter = letters.get(a.get("cover_letter_id"))
+        if not letter or not letter.get("file_url"):
+            continue
+        owner = letter.get("owner_user_id")
+        if (owner and owner == a.get("applicant_user_id")) or \
+                (not owner and letter.get("company_id") == a.get("company_id")):
+            a["cover_letter"] = {"name": letter.get("display_name") or letter.get("filename") or "Thư giới thiệu",
+                                 "file_url": letter["file_url"]}
+
+
+# The ranking holds HR's internal notes, scores and rejection reasons: the company's HR only,
+# not the platform's administrators.
+@router.get("/{job_id}/ranking", dependencies=[Depends(require_hr)])
+async def get_job_ranking(job_id: str,
+                          skip: int = Query(0, ge=0),
+                          limit: int = Query(200, ge=1, le=200),
+                          scope_filter: dict = Depends(get_scope_filter),
                           job_scope: dict = Depends(get_job_scope_filter)):
     try:
         job = await JobRepository.get_by_id(job_id, extra_query=job_scope)
@@ -302,9 +422,11 @@ async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_fi
 
     pipeline = [
         {"$match": match_stage},
-        {"$sort": {"ai_score.total_score": -1}},
-        {"$limit": 200}
+        {"$sort": RANKING_SORT},
+        {"$skip": skip},
+        {"$limit": limit}
     ]
+    total = await ApplicationRepository.count_documents(dict(match_stage))
     
     applications = await ApplicationRepository.aggregate_applications(pipeline)
     
@@ -319,37 +441,30 @@ async def get_job_ranking(job_id: str, scope_filter: dict = Depends(get_scope_fi
         app["file_url"] = cv_snap.get("file_url", "")
         
         leaderboard.append(app)
-        
+    await _attach_cover_letters(leaderboard)
+    job["num_applications"] = total  # the stored counter is never updated (live_job_counts)
+
     job["id"] = job.get("id") or str(job.pop("_id", ""))
     
     return {
         "job_info": job,
         "company_info": company_info,
-        "total_candidates": len(leaderboard),
+        "total_candidates": total,  # of the whole job; `leaderboard` is one page (skip, limit)
         "leaderboard": leaderboard
     }
-
-EXPORT_COLUMNS = ["Hạng", "Họ tên", "Email", "Số điện thoại", "File CV", "Trạng thái", "Nguồn",
-                  "Tổng điểm", "Xếp loại", "Kỹ năng", "Kinh nghiệm", "Học vấn", "Ngữ nghĩa", "Điểm phạt",
-                  "Cảnh báo gian lận", "Ngày nộp"]
-
-
-def _csv_safe(value):
-    # A cell starting with = + - @ is run as a formula by Excel (CSV injection).
-    text = "" if value is None else str(value)
-    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
-
 
 @router.get("/{job_id}/export", dependencies=[Depends(require_tier("can_export_analytics"))])
 async def export_job_analytics(
     job_id: str, 
-    format: str = Query("csv", description="Định dạng: csv (mở được bằng Excel)"),
-    current_user: CurrentUser = Depends(require_hr_or_admin),
+    format: str = Query("csv", description="xlsx (Excel, cho HR) hoặc csv (cho phần mềm khác)"),
+    current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
-    # COR-15: this used to return a fake download URL. It now streams the ranking as CSV.
-    if format.lower() not in ("csv", "excel"):
-        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ xuất CSV (mở được bằng Excel).")
+    """The job's candidates as a file. Every export is written to the audit log: it holds the
+    names, e-mails and phone numbers of all candidates."""
+    kind = {"xlsx": "xlsx", "excel": "xlsx", "csv": "csv"}.get(format.lower())
+    if not kind:
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ xuất Excel (xlsx) hoặc CSV.")
     try:
         job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
     except Exception:
@@ -361,34 +476,29 @@ async def export_job_analytics(
     match_stage = {"job_id": job_id, **(scope_filter or {})}
     applications = await ApplicationRepository.aggregate_applications([
         {"$match": match_stage},
-        {"$sort": {"ai_score.total_score": -1}},
+        {"$sort": RANKING_SORT},
     ])
+    from app.repositories.interview_repository import InterviewRepository
+    rounds: dict = {}
+    for r in await InterviewRepository.find_many({"job_id": job_id, "company_id": job.get("company_id")},
+                                                 sort=[("scheduled_time", 1)], limit=0):
+        rounds.setdefault(r.get("application_id"), []).append(r)
 
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(EXPORT_COLUMNS)
-    for rank, app in enumerate(applications, start=1):
-        snap = app.get("cv_snapshot") or {}
-        info = snap.get("candidate_info") or {}
-        score = app.get("ai_score") or {}
-        br = score.get("score_breakdown") or {}
-        fraud = info.get("fraud_analysis") or {}
-        applied = app.get("applied_at")
-        writer.writerow([_csv_safe(v) for v in [
-            rank, info.get("full_name"), info.get("email"), info.get("phone"), snap.get("filename"),
-            app.get("status"), app.get("source"),
-            score.get("total_score"), score.get("match_tier"),
-            br.get("skills_score"), br.get("experience_score"), br.get("education_score"), br.get("nlp_score"),
-            br.get("penalty_score"),
-            "Có" if fraud.get("detected") else "",
-            applied.strftime("%Y-%m-%d %H:%M") if isinstance(applied, datetime) else applied,
-        ]])
+    ranked, others = candidate_export.build_rows(applications, rounds)
+    if kind == "xlsx":
+        content = await run_in_threadpool(candidate_export.to_xlsx, job, ranked, others)
+        media_type = candidate_export.XLSX_MEDIA_TYPE
+    else:
+        content = candidate_export.to_csv(ranked, others)
+        media_type = "text/csv; charset=utf-8"
 
-    filename = f"verisem_job_{job_id}_ranking.csv"
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.CANDIDATES_EXPORTED,
+        target_type="job", target_id=job_id, note=f"Xuất danh sách {len(applications)} ứng viên ({kind})")
     return Response(
-        content="\ufeff" + buf.getvalue(),  # BOM so Excel reads UTF-8 (Vietnamese) correctly
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="verisem_job_{job_id}_ranking.{kind}"'},
     )
 
 @router.get("/dashboard/metrics")

@@ -52,11 +52,12 @@ def get_notification_content(status: str, job_title: str):
         ApplicationStatus.NEW.value: ("Hồ sơ đã được tiếp nhận", f"Hồ sơ của bạn cho vị trí '{job_title}' đã được tiếp nhận và đang chờ xem xét.", NotificationType.INFO.value),
         ApplicationStatus.REVIEWING.value: ("Hồ sơ đang được xem xét", f"Hồ sơ của bạn cho vị trí '{job_title}' đang được HR xem xét kỹ lưỡng.", NotificationType.INFO.value),
         ApplicationStatus.INTERVIEW.value: ("Mời phỏng vấn", f"Chúc mừng! Bạn đã được mời phỏng vấn cho vị trí '{job_title}'. HR sẽ liên hệ với bạn sớm.", NotificationType.SUCCESS.value),
+        ApplicationStatus.OFFERED.value: ("Đề nghị nhận việc", f"Chúc mừng! Nhà tuyển dụng muốn mời bạn nhận việc ở vị trí '{job_title}'. HR sẽ liên hệ với bạn để trao đổi chi tiết.", NotificationType.SUCCESS.value),
         ApplicationStatus.HIRED.value: ("Chúc mừng - Trúng tuyển!", f"Chúc mừng bạn đã trúng tuyển vị trí '{job_title}'! Chào mừng bạn đến với đội ngũ của chúng tôi.", NotificationType.SUCCESS.value),
         ApplicationStatus.REJECTED.value: ("Thông báo kết quả", f"Cảm ơn bạn đã quan tâm đến vị trí '{job_title}'. Rất tiếc lần này chúng tôi không thể tiếp tục với hồ sơ của bạn.", NotificationType.ERROR.value),
     }
     
-    return status_map.get(status, ("Cập nhật trạng thái", f"Trạng thái hồ sơ của bạn cho vị trí '{job_title}' đã được cập nhật thành '{status}'.", NotificationType.INFO.value))
+    return status_map.get(status, ("Cập nhật trạng thái", f"Trạng thái hồ sơ của bạn cho vị trí '{job_title}' đã được cập nhật thành '{application_workflow.STATUS_LABELS.get(status, status)}'.", NotificationType.INFO.value))
 
 
 async def monthly_parse_quota(current_user: CurrentUser = Depends(require_hr)) -> None:
@@ -188,6 +189,11 @@ async def map_cv_to_job(
                 detail=f"Chiến dịch đã hết hạn vào {deadline_dt.strftime('%d/%m/%Y %H:%M')} (UTC)"
             )
         
+    if payload.cover_letter_id:
+        letter = await CoverLetterRepository.get_by_id(payload.cover_letter_id)
+        if not letter or letter.get("company_id") != current_user.company_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy Thư giới thiệu")
+
     # A company CV, or the CV of an applicant who applied to one of the jobs in scope (talent pool A)
     cv_record = await talent_pool_service.find_mappable_cv(
         cv_id, await get_cv_scope_filter(current_user), await get_application_scope_filter(current_user))
@@ -376,7 +382,7 @@ async def update_application_status(
     app_id: str, 
     background_tasks: BackgroundTasks,
     update_data: ApplicationUpdate = Body(...),
-    current_user: CurrentUser = Depends(require_hr_or_admin),
+    current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
     try:
@@ -614,8 +620,8 @@ async def upload_cover_letter_for_candidate(
         "filename": file.filename
     }
 
-@router.get("/pool", dependencies=[Depends(require_hr_or_admin)])
-async def get_talent_pool(current_user: CurrentUser = Depends(require_hr_or_admin)):
+@router.get("/pool")
+async def get_talent_pool(current_user: CurrentUser = Depends(require_hr)):
     """P3 group 3, option A extended: one row per person, from CVs uploaded by HR and from
     applications to the company's jobs (an HR Member: their own uploads and their jobs)."""
     try:
@@ -645,10 +651,10 @@ async def set_talent_pool_labels(payload: PoolLabelsRequest, current_user: Curre
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ trong kho")
     return {"status": "success", "tags": talent_pool_service._clean_tags(payload.tags)}
 
-@router.delete("/applications/{app_id}", dependencies=[Depends(require_hr_or_admin)])
+@router.delete("/applications/{app_id}")
 async def remove_application_from_job(
     app_id: str,
-    current_user: CurrentUser = Depends(require_hr_or_admin),
+    current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
     # An HR Member may only remove candidates from jobs assigned to them (ensure_job_manager).
@@ -658,12 +664,16 @@ async def remove_application_from_job(
     if not current_app:
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
     await ensure_job_manager(current_app.get("job_id"), current_user)
+    # Removing erases the application, so it is only for a CV that HR put into the job.
+    if current_app.get("source") == ApplicationSource.APPLICANT_APPLY.value or current_app.get("applicant_user_id"):
+        raise HTTPException(status_code=409, detail="Ứng viên tự nộp hồ sơ này nên không gỡ được. "
+                                                    "Hãy chuyển sang \"Từ chối\" để ứng viên biết kết quả.")
 
     if await ApplicationRepository.delete(app_id, scope_filter) == 0:
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
     return {"status": "success", "message": "Đã gỡ CV khỏi chiến dịch thành công"}
 
-@router.get("/applications/recent", dependencies=[Depends(require_hr_or_admin)])
+@router.get("/applications/recent", dependencies=[Depends(require_hr)])
 async def get_recent_applications(scope_filter: dict = Depends(get_application_scope_filter)):
     try:
         applications = await ApplicationRepository.find_many(dict(scope_filter), sort=[("applied_at", -1)], limit=100)
@@ -690,11 +700,11 @@ async def get_recent_applications(scope_filter: dict = Depends(get_application_s
 class ViewToggleRequest(BaseModel):
     is_viewed: bool
 
-@router.patch("/applications/{app_id}/view", dependencies=[Depends(require_hr_or_admin)])
+@router.patch("/applications/{app_id}/view")
 async def toggle_application_viewed(
     app_id: str, 
     payload: ViewToggleRequest = Body(...),
-    current_user: CurrentUser = Depends(require_hr_or_admin),
+    current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
     # Check access BEFORE writing (the write used to happen first, then ensure_job_manager).
@@ -707,7 +717,8 @@ async def toggle_application_viewed(
     await ensure_job_manager(current_app.get("job_id"), current_user)
 
     set_data = {"is_viewed": payload.is_viewed, "updated_at": datetime.now(timezone.utc)}
-    if payload.is_viewed:
+    # The applicant sees this date: it is the first time HR opened the CV and never moves.
+    if payload.is_viewed and not current_app.get("viewed_at"):
         set_data["viewed_at"] = datetime.now(timezone.utc)
     await ApplicationRepository.update_by_query(filter_query, {"$set": set_data})
     return {"status": "success", "is_viewed": payload.is_viewed}
@@ -747,11 +758,11 @@ async def _interview_questions_need_no_charge(request: Request, current_user: Cu
         raise HTTPException(status_code=409, detail="Câu hỏi phỏng vấn đang được tạo, vui lòng thử lại sau giây lát.")
     return False
 
-@router.get("/applications/{app_id}/ai-interview", dependencies=[Depends(require_hr_or_admin)])
+@router.get("/applications/{app_id}/ai-interview", dependencies=[Depends(require_hr)])
 async def get_ai_interview_questions(
     app_id: str,
     request: Request,
-    current_user: CurrentUser = Depends(require_hr_or_admin),
+    current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter),
     # LƯU Ý: CẤM XÓA VĨNH VIỄN ĐOẠN NÀY (vẫn là cổng trừ credit; chỉ bỏ qua khi đã có cache)
     _ = Depends(require_credits_unless(action_type="AI_INTERVIEW_GEN", no_charge_needed=_interview_questions_need_no_charge))

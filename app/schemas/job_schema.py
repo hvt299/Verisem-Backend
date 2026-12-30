@@ -143,3 +143,4 @@ class HRJobResponse(JobResponse):
     assigned_hr_ids: List[str] = Field(default_factory=list)
     created_by_user_id: Optional[str] = None
     department_id: Optional[str] = None
+    is_suspended: Optional[bool] = False  # locked by an administrator: HR cannot reopen it
