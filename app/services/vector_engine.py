@@ -6,9 +6,16 @@ import numpy as np
 from dotenv import load_dotenv
 from collections import Counter
 
+from app.services.pii_redaction import remove_contact_details
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 COLAB_API_URL = os.getenv("COLAB_API_URL")
+
+def embedding_headers() -> dict:
+    """Shared secret checked by the embedding notebook (scripts/ngrok_bge_m3.ipynb); empty = not sent."""
+    key = os.getenv("EMBEDDING_API_KEY", "").strip()
+    return {"X-Embedding-Key": key} if key else {}
 
 def chunk_text(text: str, chunk_size: int = 300, overlap: int = 50) -> list:
     words = text.split()
@@ -26,7 +33,9 @@ def compress_cv_data(raw_text: str, candidate_info: dict, extracted_skills: list
     yoe = candidate_info.get("years_of_experience", 0)
     skills_str = ", ".join(extracted_skills) if extracted_skills else "Không có kỹ năng rõ ràng"
     
-    clean_raw = (raw_text or "").replace("\n", " ")[:8000] 
+    # SEC-12: the embedding service is outside the server, so no e-mail/phone/links go to it.
+    # Masked before the cut, so that a contact split at character 8,000 cannot slip through.
+    clean_raw = remove_contact_details(raw_text or "").replace("\n", " ")[:8000]
     
     full_cv_context = (
         f"Thông tin tóm tắt: Trình độ {edu}, {yoe} năm kinh nghiệm. Kỹ năng: {skills_str}.\n"
@@ -69,7 +78,7 @@ async def get_embedding(text: str) -> list:
 
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.post(COLAB_API_URL, json={"text": text}, timeout=30.0)
+            response = await client.post(COLAB_API_URL, json={"text": text}, headers=embedding_headers(), timeout=30.0)
             
             if response.status_code == 200:
                 return response.json().get("embedding", [])

@@ -66,8 +66,25 @@ from app.middleware.rate_limit import login_failure_throttle, login_failure_emai
 logger = logging.getLogger(__name__)
 
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
+# Version of the Terms and Privacy Policy shown on the website (Verisem-Web locales/*/public_pages.json,
+# terms.hero.desc and privacy.hero.desc). Change it whenever either text changes.
+TERMS_VERSION = "2026-12-30"
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
 LINKEDIN_CLIENT_SECRET = os.environ.get("LINKEDIN_CLIENT_SECRET", "")
+
+def consent_fields(req_data) -> dict:
+    """S1: proof of what the new user ticked at sign-up. A client that does not send the flags
+    (older web build) can still register: nothing is recorded, never a consent that was not given."""
+    if getattr(req_data, "terms_accepted", None) is False:
+        raise HTTPException(status_code=400, detail="Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư!")
+    now = datetime.now(timezone.utc)
+    fields = {}
+    if getattr(req_data, "terms_accepted", None):
+        fields.update({"terms_accepted_at": now, "terms_version": TERMS_VERSION})
+    marketing = getattr(req_data, "marketing_consent", None)
+    if marketing is not None:
+        fields.update({"marketing_consent": marketing, "marketing_consent_at": now})
+    return fields
 
 class AuthService:
     @staticmethod
@@ -103,6 +120,7 @@ class AuthService:
     @staticmethod
     async def register(payload, background_tasks: BackgroundTasks):
         await verify_turnstile(getattr(payload, "cf_turnstile_response", None))
+        consents = consent_fields(payload)  # before anything is written
 
         if payload.invite_token:
             try:
@@ -122,6 +140,7 @@ class AuthService:
                     "company_id": token_data.get("company_id"),
                     "is_verified": True,
                     "created_at": datetime.now(timezone.utc),
+                    **consents,
                 })
                 
                 if token_data.get("role") == UserRole.APPLICANT.value:
@@ -150,6 +169,7 @@ class AuthService:
             "company_id": company_id,
             "is_verified": False,
             "created_at": datetime.now(timezone.utc),
+            **consents,
         })
 
         if payload.role == UserRole.APPLICANT:
@@ -326,6 +346,7 @@ class AuthService:
         user = await UserRepository.get_by_email(email)
 
         if not user:
+            consents = consent_fields(social_request)
             company_id = None
             assigned_role = social_request.role
 
@@ -367,7 +388,8 @@ class AuthService:
                 "role": role_val,
                 "company_id": company_id,
                 "is_verified": True,
-                "created_at": datetime.now(timezone.utc)
+                "created_at": datetime.now(timezone.utc),
+                **consents,
             }
             user_id = await UserRepository.create(new_user)
             

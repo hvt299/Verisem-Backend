@@ -228,7 +228,7 @@ pip install -r requirements.txt
 cp .env.example .env                    # rồi điền các giá trị
 ```
 
-`.env.example` liệt kê đủ biến môi trường, nhóm theo chức năng: ứng dụng/CORS (`ENVIRONMENT`, `ALLOWED_ORIGINS`, `FRONTEND_URL`, `BACKEND_URL`, `PROXY_SHARED_SECRET`), cơ sở dữ liệu (`MONGO_URL`, `MONGO_DB_NAME`, `REDIS_URL`), xác thực (`JWT_SECRET`, `GOOGLE_CLIENT_ID`, LinkedIn, Turnstile), email (Brevo), Cloudinary, AI (`GEMINI_API_KEY`, `COLAB_API_URL`), QStash, SePay và tiến trình (`SCHEDULER_MODE`, `RUN_SCHEDULER`, `WEB_CONCURRENCY`). `PROXY_SHARED_SECRET` phải trùng giá trị bên web; `BACKEND_URL` là địa chỉ công khai của API (dùng trong link xem file riêng tư).
+`.env.example` liệt kê đủ biến môi trường, nhóm theo chức năng: ứng dụng/CORS (`ENVIRONMENT`, `ALLOWED_ORIGINS`, `FRONTEND_URL`, `BACKEND_URL`, `PROXY_SHARED_SECRET`), cơ sở dữ liệu (`MONGO_URL`, `MONGO_DB_NAME`, `REDIS_URL`), xác thực (`JWT_SECRET`, `GOOGLE_CLIENT_ID`, LinkedIn, Turnstile), email (Brevo), Cloudinary, AI (`GEMINI_API_KEY`, `COLAB_API_URL`, `EMBEDDING_API_KEY`), QStash, SePay và tiến trình (`SCHEDULER_MODE`, `RUN_SCHEDULER`, `WEB_CONCURRENCY`). `PROXY_SHARED_SECRET` phải trùng giá trị bên web; `BACKEND_URL` là địa chỉ công khai của API (dùng trong link xem file riêng tư).
 
 ### Dữ liệu ban đầu
 

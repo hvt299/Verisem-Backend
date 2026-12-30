@@ -40,6 +40,8 @@ class RegisterRequest(UserCreate):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    terms_accepted: Optional[bool] = Field(default=None, description="Người dùng đã tick đồng ý Điều khoản và Chính sách; server lưu thời điểm và phiên bản.")
+    marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
     cf_turnstile_response: Optional[str] = Field(default=None, description="Token xác minh Cloudflare Turnstile")
 
     @field_validator("industries")
@@ -110,6 +112,8 @@ class SocialAuthRequest(BaseModel):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    terms_accepted: Optional[bool] = Field(default=None, description="Người dùng đã tick đồng ý Điều khoản và Chính sách; server lưu thời điểm và phiên bản.")
+    marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
 
     @field_validator("industries")
     def validate_industries(cls, v):
