@@ -161,4 +161,5 @@ class HRJobResponse(JobResponse):
     is_suspended: Optional[bool] = False  # locked by an administrator: HR cannot reopen it
     suspend_reason: Optional[str] = None
     posting_request: Optional[dict] = Field(default=None, description="H5: tin nháp chờ Owner duyệt hoặc bị trả lại")
+    edit_request: Optional[dict] = Field(default=None, description="H5: phần sửa tin đã đăng, chờ Owner duyệt hoặc bị trả lại")
     waiting_applications: Optional[int] = Field(default=0, description="Đơn chờ phản hồi từ 7 ngày")

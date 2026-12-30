@@ -157,6 +157,18 @@ async def add_do_not_contact(company_id: str, user, reason: str, *, user_id: Opt
         "created_by_user_id": user.id, "created_at": datetime.now(timezone.utc)})
 
 
+async def labels_on(user_id: str, email: Optional[str]) -> list:
+    """[{company, since}]: which companies labelled this person, for the copy of their own data."""
+    email = (email or "").lower()
+    out = []
+    async for c in get_db()[Collections.COMPANIES].find(
+            {"deleted_at": None, "$or": [{f"{FIELD}.do_not_contact.user_id": user_id}, *([{f"{FIELD}.do_not_contact.emails": email}] if email else [])]},
+            {"name": 1, f"{FIELD}.do_not_contact": 1}):
+        out += [{"company": c.get("name"), "since": e.get("created_at")} for e in c[FIELD]["do_not_contact"]
+                if e.get("user_id") == user_id or (email and email in (e.get("emails") or []))]
+    return out
+
+
 async def remove_do_not_contact(company_id: str, user, entry_id: str) -> None:
     _own((await load(company_id)).get("do_not_contact") or [], entry_id, user,
          "Nhãn này không còn", "Chỉ người gắn nhãn hoặc Owner mới gỡ được")

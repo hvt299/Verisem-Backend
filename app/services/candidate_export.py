@@ -26,6 +26,7 @@ ROUND_LABELS = {"scheduled": "sắp diễn ra", "completed": "đã xong", "cance
 # (header, width in Excel)
 COLUMNS = [
     ("Hạng", 7), ("Họ tên", 26), ("Số điện thoại", 16), ("Email", 30), ("Trạng thái", 14), ("Nhận việc", 13),
+    ("Ngày đi làm", 13), ("Thử việc", 18), ("Giấy tờ", 11),
     ("Tổng điểm", 11), ("Xếp loại", 15), ("Kỹ năng", 10), ("Kinh nghiệm", 13), ("Học vấn", 10),
     ("Ngữ nghĩa", 11), ("Điểm phạt", 11), ("Cảnh báo gian lận", 18), ("Số năm KN", 11),
     ("Vị trí gần nhất", 24), ("Kỹ năng khớp", 36), ("Kỹ năng còn thiếu", 36), ("Phỏng vấn", 40),
@@ -60,6 +61,10 @@ def _note_text(note) -> str:
     return str(note or "")
 
 
+def _day_text(value) -> str | None:
+    return _date_text(value).split(" ")[0] if value else None
+
+
 def _answers_text(app: dict) -> str:
     said = {"yes": "Có", "no": "Không"}
     return "\n".join(f"{a.get('question')}: {said.get(a.get('answer'), a.get('answer')) if a.get('kind') == 'yes_no' else a.get('answer')}"
@@ -73,6 +78,8 @@ def _row(rank, app: dict, rounds: list) -> list:
     parts = score.get("score_breakdown") or {}
     details = [d for d in score.get("skill_details") or [] if isinstance(d, dict) and d.get("skill")]
     status = app.get("status") or S.NEW.value
+    work = app.get("onboarding") or {}
+    papers = work.get("documents") or []
     interviews = "; ".join(
         f"{r.get('round_name') or 'Phỏng vấn'}: {_date_text(r.get('scheduled_time'))}"
         f" ({ROUND_LABELS.get(r.get('status'), r.get('status') or '')})" for r in rounds)
@@ -81,7 +88,12 @@ def _row(rank, app: dict, rounds: list) -> list:
         info.get("full_name") or snap.get("display_name") or snap.get("filename"),
         info.get("phone"), info.get("email"),
         STATUS_LABELS.get(status, status),
-        {"started": "Đã đi làm", "no_show": "Không đến"}.get((app.get("onboarding") or {}).get("result")),
+        {"started": "Đã đi làm", "no_show": "Không đến"}.get(work.get("result")),
+        _day_text(work.get("start_date")),
+        {"passed": "Đạt", "failed": "Không đạt"}.get(work.get("probation_result"))
+        or (f"{'Gia hạn đến' if work.get('probation_result') == 'extended' else 'Đến'} {_day_text(work['probation_end'])}" if work.get("probation_end")
+            else "Gia hạn" if work.get("probation_result") == "extended" else None),
+        f"Đủ {len(papers)}" if papers and all(p.get("done") for p in papers) else f"Thiếu {sum(not p.get('done') for p in papers)}" if papers else None,
         score.get("total_score"), TIER_LABELS.get(score.get("match_tier"), score.get("match_tier")),
         parts.get("skills_score"), parts.get("experience_score"), parts.get("education_score"),
         parts.get("nlp_score"), parts.get("penalty_score"),

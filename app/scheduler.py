@@ -99,6 +99,14 @@ async def auto_expire_stale_applications():
             logger.info(f"Cronjob Applications: đã nhắc {reminded} ứng viên về việc đã lưu sắp hết hạn.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi remind_saved_jobs: {str(e)}")
+    # Probations that end within 7 days and have no result.
+    try:
+        from app.services.probation_reminders import remind_probations
+        told = await remind_probations()
+        if told > 0:
+            logger.info(f"Cronjob Applications: đã nhắc HR về {told} người sắp hết thử việc.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi remind_probations: {str(e)}")
     # Mondays: the new jobs that match, for the applicants who asked for the e-mail.
     try:
         from app.services.job_alerts import send_job_alerts

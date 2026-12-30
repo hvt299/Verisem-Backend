@@ -23,6 +23,7 @@ from app.repositories.subscription_plan_repository import SubscriptionPlanReposi
 from app.repositories.audit_repository import AuditRepository
 
 from app.services import application_messages, application_workflow, calendar_file, response_time
+from app.services.industry_codes import ensure_valid_industries
 from app.services.notify import job_hr_ids, members_only, notify
 from app.schemas.application_schema import InterviewReply, MessageCreate, OfferReply
 from app.services.audit_service import log_action
@@ -1022,6 +1023,7 @@ async def setup_matching_preferences(
     payload: MatchingPreferencesCreate,
     current_applicant: CurrentUser = Depends(require_applicant)
 ):
+    ensure_valid_industries(payload.preferred_industries, "preferred_industries")
     await MatchingPreferencesRepository.delete_many({"applicant_user_id": current_applicant.id})
     
     record = payload.model_dump()
@@ -1031,7 +1033,7 @@ async def setup_matching_preferences(
     record["updated_at"] = datetime.now(timezone.utc)
     
     _id = await MatchingPreferencesRepository.create(record)
-    return {"status": "success", "message": "Đã lưu tiêu chí AI Matching", "id": _id}
+    return {"status": "success", "message": "Đã lưu mong muốn tìm việc", "id": _id}
 
 @router.patch("/matching-preferences")
 async def update_matching_preferences(
@@ -1040,9 +1042,10 @@ async def update_matching_preferences(
 ):
     existing_record = await MatchingPreferencesRepository.get_by_applicant_id(current_applicant.id)
     if not existing_record:
-        raise HTTPException(status_code=404, detail="Chưa có cấu hình AI Matching. Vui lòng thiết lập (POST) trước.")
+        raise HTTPException(status_code=404, detail="Bạn chưa lưu mong muốn tìm việc nào")
     
     update_data = payload.model_dump(exclude_unset=True)
+    ensure_valid_industries(update_data.get("preferred_industries") or [], "preferred_industries")
     if not update_data:
         return {"status": "success", "message": "Không có dữ liệu mới để cập nhật"}
         
@@ -1053,7 +1056,7 @@ async def update_matching_preferences(
         update_data=update_data
     )
     
-    return {"status": "success", "message": "Đã cập nhật tiêu chí AI Matching"}
+    return {"status": "success", "message": "Đã lưu mong muốn tìm việc"}
 
 @router.get("/matching-preferences")
 async def get_matching_preferences(current_applicant: CurrentUser = Depends(require_applicant)):

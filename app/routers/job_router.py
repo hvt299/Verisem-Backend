@@ -109,6 +109,11 @@ def _as_day(value):
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).astimezone(VN_TZ).date()
 
 
+def _no_edits_left(max_edits: int) -> str:
+    return (f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, "
+            "vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
+
+
 async def _active_job_limit_error(company_id: str) -> Optional[str]:
     """Why the company cannot have one more open job, or None."""
     max_active = (await get_company_plan_features(company_id)).get("max_active_jobs", 3)
@@ -226,6 +231,8 @@ async def get_my_jobs(skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, 
     for job in jobs:
         job["num_applications"] = counts.get(job["id"], 0)
         job["waiting_applications"] = waiting.get(job["id"], 0)
+        if job.get("edit_request"):
+            job["edit_request"] = {k: job["edit_request"].get(k) for k in ("id", "status", "reason")}
     return jobs
 
 @router.get("/{job_id}", response_model=HRJobResponse, dependencies=[Depends(require_hr_or_admin)])
@@ -249,10 +256,22 @@ async def update_job(
     job_id: str,
     background_tasks: BackgroundTasks,
     job_update: JobCreateEnterprise = Body(...),
+    edit_request_id: Optional[str] = Query(None, max_length=40, description="H5: phần sửa chờ duyệt đã điền sẵn trong form"),
     current_user: CurrentUser = Depends(require_hr),
     scope_filter: dict = Depends(get_scope_filter)
 ):
     await ensure_job_manager(job_id, current_user)
+    before = await JobRepository.get_by_id(job_id, extra_query=scope_filter) or {}
+    result = await _update_job(job_id, job_update, background_tasks, current_user, scope_filter, edit_request_id)
+    if not result.get("pending_approval"):
+        await job_posting.close_edit(job_id, before, edit_request_id, current_user, applied=result.get("rescore") != "no_change")
+        if result.get("rescore") == "no_change":
+            result["rescore"] = "unchanged"
+    return result
+
+
+async def _update_job(job_id: str, job_update: JobCreateEnterprise, background_tasks: BackgroundTasks, current_user: CurrentUser,
+                      scope_filter: dict, edit_request_id: Optional[str] = None) -> dict:
     update_data = job_update.model_dump()
     
     if current_user.role != UserRole.ADMIN:
@@ -308,7 +327,14 @@ async def update_job(
     # (an organisational label) is saved without using an edit or a re-scoring.
     changed = {k for k, v in update_data.items() if existing_job.get(k) != v}
     if not changed:
-        return {"status": "success", "message": "Không có thay đổi nào để lưu.", "rescore": "unchanged"}
+        return {"status": "success", "message": "Không có thay đổi nào để lưu.", "rescore": "no_change"}
+
+    if not is_draft and await company_workspace.job_needs_approval(current_user):
+        wanted = {k: update_data[k] for k in changed}
+        if job_posting.needs_owner(existing_job, wanted):
+            if current_edits >= max_edits and not changed <= LABEL_ONLY_FIELDS:
+                raise HTTPException(status_code=403, detail=_no_edits_left(max_edits))
+            return await job_posting.ask_edit(job_id, existing_job, wanted, current_user, edit_request_id)
 
     # A new deadline reopens a job that had expired. Before, the job stayed "expired": hidden from
     # applicants while the HR pages showed it as open.
@@ -333,7 +359,7 @@ async def update_job(
                 "rescore": "unchanged"}
 
     if current_edits >= max_edits and not is_draft:
-        raise HTTPException(status_code=403, detail=f"Chiến dịch đã đạt giới hạn chỉnh sửa ({max_edits} lần). Nhằm tối ưu hệ thống AI, vui lòng tạo chiến dịch mới nếu thay đổi quá nhiều.")
+        raise HTTPException(status_code=403, detail=_no_edits_left(max_edits))
     if not is_draft:
         update_data["edit_count"] = current_edits + 1
 
@@ -499,6 +525,57 @@ async def return_job(job_id: str, payload: ReturnRequest, current_user: CurrentU
     return {"status": "success", "message": "Đã trả lại tin cho người soạn"}
 
 
+class EditDecision(BaseModel):
+    request_id: str = Field(..., max_length=40)
+    approve: bool
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
+@router.post("/{job_id}/edit-approval")
+async def decide_edit(job_id: str, payload: EditDecision, background_tasks: BackgroundTasks,
+                      current_user: CurrentUser = Depends(require_hr), scope_filter: dict = Depends(get_scope_filter)):
+    """H5: the Owner applies a member's edit of a posted job, or returns it with a reason."""
+    if current_user.role != UserRole.HR_OWNER.value:
+        raise HTTPException(status_code=403, detail="Chỉ Owner mới duyệt được phần sửa tin")
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy Job hoặc bạn không có quyền chỉnh sửa")
+    reason = (payload.reason or "").strip()
+    if not payload.approve and not reason:
+        raise HTTPException(status_code=400, detail="Hãy ghi lý do để người soạn biết cần sửa gì")
+    waiting = job.get("edit_request") or {}
+    gone = HTTPException(status_code=409, detail="Phần sửa này vừa thay đổi hoặc không còn chờ duyệt. Hãy tải lại trang.")
+    if waiting.get("id") != payload.request_id or waiting.get("status") != "pending":
+        raise gone
+    if not payload.approve:
+        if not await job_posting.return_edit(job_id, job, reason, current_user):
+            raise gone
+        await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.JOB_UPDATED,
+                         target_type="job", target_id=job_id, note="Trả lại phần sửa tin")
+        return {"status": "success", "message": "Đã trả lại phần sửa cho người soạn"}
+    if not await job_posting.mark_edit(job_id, waiting["id"], "pending", "applying"):
+        raise gone
+    try:
+        current = {k: job[k] for k in JobCreateEnterprise.model_fields if job.get(k) is not None}
+        result = await _update_job(job_id, JobCreateEnterprise(**{**current, **waiting["data"]}), background_tasks, current_user, scope_filter)
+    except BaseException:
+        await job_posting.mark_edit(job_id, waiting["id"], "applying", "pending")
+        raise
+    await job_posting.close_edit(job_id, job, waiting["id"], current_user)
+    return {**result, "rescore": "unchanged" if result["rescore"] == "no_change" else result["rescore"]}
+
+
+@router.delete("/{job_id}/edit-request/{request_id}")
+async def drop_edit(job_id: str, request_id: str, current_user: CurrentUser = Depends(require_hr), scope_filter: dict = Depends(get_scope_filter)):
+    """The member gives up the edit; the posted job was never changed."""
+    await ensure_job_manager(job_id, current_user)
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job or (job.get("edit_request") or {}).get("id") != request_id or (job["edit_request"]["status"] == "applying" and current_user.role != UserRole.HR_OWNER.value):
+        raise HTTPException(status_code=409, detail="Phần sửa này không còn chờ duyệt. Hãy tải lại trang.")
+    await job_posting.close_edit(job_id, job, request_id, current_user, applied=False)
+    return {"status": "success", "message": "Đã bỏ phần sửa. Tin đang đăng giữ nguyên."}
+
+
 @router.delete("/{job_id}", dependencies=[Depends(require_hr)])
 async def delete_job(job_id: str, current_user: CurrentUser = Depends(require_hr), scope_filter: dict = Depends(get_scope_filter)):
     """Only a job without applications. Deleting used to erase every application with it, so the
@@ -615,7 +692,9 @@ async def get_job_ranking(job_id: str,
         leaderboard.append(app)
     await _attach_cover_letters(leaderboard)
     await _name_senders([a["offer_request"] for a in leaderboard if a.get("offer_request")]
-                        + ([job["posting_request"]] if job.get("posting_request") else []))
+                        + [job[k] for k in ("posting_request", "edit_request") if job.get(k)])
+    if job.get("edit_request"):
+        job["edit_request"]["changes"] = job_posting.edit_changes(job, job["edit_request"].pop("data"))
     job["num_applications"] = total  # the stored counter is never updated (live_job_counts)
 
     job["id"] = job.get("id") or str(job.pop("_id", ""))

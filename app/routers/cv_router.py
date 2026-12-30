@@ -704,15 +704,29 @@ async def decide_offer(app_id: str, payload: OfferDecision, background_tasks: Ba
 
 @router.post("/applications/{app_id}/onboarding")
 async def set_onboarding(app_id: str, payload: OnboardingUpdate, current_user: CurrentUser = Depends(require_hr)):
-    """H9: did the hired person come to work. Internal: the applicant is not told."""
+    """H9: did the hired person come to work, the papers received and the probation. The applicant is
+    not told, but the facts (never the note) are in the copy of their data."""
     app = await _managed_application(app_id, current_user)
     if app.get("status") != ApplicationStatus.HIRED.value:
         raise HTTPException(status_code=409, detail="Chỉ ghi nhận được với ứng viên đã trúng tuyển")
-    value = {"result": payload.result, "note": (payload.note or "").strip() or None, "by_user_id": current_user.id,
-             "at": datetime.now(timezone.utc)}
+    facts = payload.model_dump()
+    facts["note"] = (payload.note or "").strip() or None
+    if payload.result != "started":
+        facts.update(start_date=None, probation_end=None, probation_result=None)
+    elif payload.start_date and payload.probation_end and payload.probation_end.date() < payload.start_date.date():
+        raise HTTPException(status_code=400, detail="Ngày hết thử việc phải sau ngày đi làm")
+    if payload.result == "no_show":
+        facts["documents"] = []
+    has_facts = any(facts.values())
+    before = app.get("onboarding") or {}
+    if before.get("reminded_for"):
+        facts["reminded_for"] = before["reminded_for"]
     await ApplicationRepository.update_custom(
-        {"_id": ObjectId(app_id)}, {"$set": {"onboarding": value}} if payload.result else {"$unset": {"onboarding": ""}})
+        {"_id": ObjectId(app_id)}, {"$set": {"onboarding": {**facts, "by_user_id": current_user.id, "at": datetime.now(timezone.utc)}}}
+        if has_facts else {"$unset": {"onboarding": ""}})
     label = {"started": "đã đi làm", "no_show": "không đến nhận việc"}.get(payload.result, "chưa rõ")
+    if facts["probation_result"]:
+        label += {"passed": ", đạt thử việc", "failed": ", không đạt thử việc", "extended": ", gia hạn thử việc"}[facts["probation_result"]]
     await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.APPLICATION_NOTE_ADDED,
                      target_type="application", target_id=app_id, note=f"Kết quả nhận việc: {label}")
     return {"status": "success", "message": f"Đã ghi nhận: {label}"}

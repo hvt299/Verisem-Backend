@@ -16,7 +16,7 @@ from app.core.security import TOKEN_EMAIL_CHANGE, decode_token, encode_token, re
 from app.database.config import Collections, get_db
 from app.repositories.user_repository import UserRepository
 from app.schemas.common_schema import UserRole
-from app.services import cv_files
+from app.services import company_workspace, cv_files
 from app.services.email_service import email_language, send_plain_email
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def _plain(value):
     return value if value is None or isinstance(value, (bool, int, float, str)) else str(value)
 
 
-async def _applicant_data(user_id: str) -> tuple[dict, list]:
+async def _applicant_data(user_id: str, email: str) -> tuple[dict, list]:
     """(what is written to du-lieu.json, [(name in the archive, file url)])."""
     from app.routers.applicant_router import MY_APPLICATION_FIELDS
     db = get_db()
@@ -116,6 +116,16 @@ async def _applicant_data(user_id: str) -> tuple[dict, list]:
     companies = await names(Collections.COMPANIES, [*(x.get("company_id") for x in (*apps, *followed, *invited)),
                                                     *(profile.get("hidden_from_company_ids") or [])], "name")
 
+    # What companies keep about the person: the facts, and that a label or a note exists. The words HR
+    # wrote for colleagues are not copied; the person asks for them through Support.
+    internal = {str(a["_id"]): a for a in await db[Collections.APPLICATIONS].find(
+        {**mine, "deleted_at": None}, {"notes": 1, "onboarding": 1}).to_list(None)}
+    labels = await company_workspace.labels_on(user_id, email)
+
+    def start_of_work(app_id: str):
+        work = internal.get(app_id, {}).get("onboarding")
+        return work and {k: work.get(k) for k in ("result", "start_date", "probation_end", "probation_result", "documents")}
+
     def application(app: dict) -> dict:
         snapshot = {k: v for k, v in (app.pop("cv_snapshot", None) or {}).items() if k not in HIDDEN_CV_FIELDS}
         offer = {k: v for k, v in (app.pop("offer_detail", None) or {}).items() if k != "sent_by_user_id"}
@@ -124,6 +134,7 @@ async def _applicant_data(user_id: str) -> tuple[dict, list]:
         history = [{k: h.get(k) for k in ("from_status", "to_status", "changed_at")} for h in app.pop("status_history", None) or []]
         return {**app, "job_title": jobs.get(app.get("job_id")), "company_name": companies.get(app.get("company_id")),
                 "cv": snapshot, "offer": offer or None, "messages": messages, "status_history": history,
+                "internal_notes_count": len(internal.get(str(app["_id"]), {}).get("notes") or []), "start_of_work": start_of_work(str(app["_id"])),
                 "interviews": [r for r in rounds if r["application_id"] == str(app["_id"])]}
 
     files = []
@@ -142,6 +153,8 @@ async def _applicant_data(user_id: str) -> tuple[dict, list]:
         "invitations": [{"company": companies.get(i.get("company_id")), "job_title": i.get("job_title"), "message": i.get("message"),
                          "invited_at": i.get("invited_at"), "response": i.get("response")} for i in invited],
         "company_reviews": await rows(Collections.COMPANY_REVIEWS, mine),
+        "job_preferences": next(iter(await rows(Collections.MATCHING_PREFERENCES, mine)), None),
+        "do_not_contact_labels": labels,
     }, files
 
 
@@ -152,7 +165,7 @@ async def export(user_id: str) -> str:
     data = {"exported_at": datetime.now(timezone.utc), "account": {k: v for k, v in user.items() if k not in SECRET_USER_FIELDS}}
     files: list = []
     if user.get("role") == UserRole.APPLICANT.value:
-        more, files = await _applicant_data(user_id)
+        more, files = await _applicant_data(user_id, user["email"])
         data.update(more)
     data["support_tickets"] = await db[Collections.SUPPORT_TICKETS].find(
         {"user_id": user_id}, {f: 1 for f in ("ticket_number", "category", "subject", "description", "status", "reply_message", "created_at")}).to_list(None)

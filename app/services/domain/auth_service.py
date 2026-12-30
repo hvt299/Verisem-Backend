@@ -235,7 +235,7 @@ class AuthService:
             for app in apps:
                 update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
                                    "applicant_anonymized_at": now, "updated_at": now},
-                          "$unset": {"messages": "", "screening_answers": "", "offer_request.candidate_message": "", "onboarding.note": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
+                          "$unset": {"messages": "", "screening_answers": "", "offer_request.candidate_message": "", "onboarding.note": "", "onboarding.documents": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
                 if app.get("status") in open_statuses:
                     update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
                     update["$push"] = {"status_history": {"from_status": app.get("status"),
@@ -304,8 +304,10 @@ class AuthService:
             await ApplicantProfileRepository.update_custom({"user_id": current_user.id}, {"$set": {"deleted_at": utc_now()}, "$unset": {"phone": "", "address": ""}})
             await AuthService.anonymize_applications(current_user.id)
             await AuthService.erase_applicant_files(current_user.id)
+            from app.repositories.user_interactions_repository import MatchingPreferencesRepository
             from app.services.company_review_service import remove_reviews_of
             await remove_reviews_of(current_user.id)
+            await MatchingPreferencesRepository.delete_many({"applicant_user_id": current_user.id})
         if user.get("role") == UserRole.HR_MEMBER.value and user.get("company_id"):
             from app.services.company_members import release_member, tell_owners_what_is_left
             left = await release_member(current_user.id, user["company_id"])

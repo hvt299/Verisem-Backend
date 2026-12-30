@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Literal, Optional, Dict
 from app.schemas.common_schema import utc_now, ApplicationStatus, ApplicationSource
 from datetime import datetime
@@ -97,9 +97,22 @@ class OfferDecision(BaseModel):
     approve: bool
     reason: Optional[str] = Field(default=None, max_length=1000)
 
+class OnboardingDocument(BaseModel):
+    """A paper the new employee has to hand in: only its name and whether it was received."""
+    name: str = Field(..., min_length=1, max_length=100)
+    done: bool = False
+
+    @field_validator("name", mode="before")
+    def strip_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 class OnboardingUpdate(BaseModel):
-    """What happened after "hired" (H9); result None clears it."""
+    """What happened after "hired" (H9); an empty form clears it."""
     result: Optional[Literal["started", "no_show"]] = None
+    start_date: Optional[datetime] = None
+    probation_end: Optional[datetime] = None
+    probation_result: Optional[Literal["passed", "failed", "extended"]] = None
+    documents: List[OnboardingDocument] = Field(default=[], max_length=20)
     note: Optional[str] = Field(default=None, max_length=1000)
 
 class BulkStatusUpdate(BaseModel):
