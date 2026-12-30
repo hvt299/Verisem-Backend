@@ -17,7 +17,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
-from app.services import application_messages, candidate_export, cv_files, response_time
+from app.services import application_messages, candidate_export, cv_files, job_changes, response_time
 from app.services.application_workflow import candidate_name
 from app.services.notify import notify, tell_followers
 from app.services.audit_service import log_action
@@ -340,6 +340,12 @@ async def update_job(
 
     await JobRepository.update(job_id, update_data, extra_query=scope_filter)
 
+    if job_changes.changes(existing_job, update_data):
+        told = await job_changes.count_affected(job_id)
+        background_tasks.add_task(job_changes.tell_applicants, existing_job, update_data, job_id)
+        if told:
+            reopen_note += f" Đã báo thay đổi cho {told} ứng viên đã nộp đơn."
+
     before_state = {k: v for k, v in existing_job.items() if k != "_id"}
     after_state = {**before_state, **update_data}
 
@@ -531,8 +537,13 @@ async def get_job_ranking(job_id: str,
         projection={"_id": 1}, limit=0, include_deleted=True)} if cv_ids else set()
     job_has_vector = bool(job.get("jd_vector_ref"))
 
+    from app.services.company_workspace import do_not_contact
+    labels = await do_not_contact(job.get("company_id"))
     leaderboard = []
     for app in applications:
+        snapshot = app.get("cv_snapshot") or {}
+        app["do_not_contact"] = labels.find(user_id=app.get("applicant_user_id"), cv_ids=(snapshot.get("cv_document_id"),),
+                                            email=(snapshot.get("candidate_info") or {}).get("email"))
         app.update(application_messages.summary(app, application_messages.HR))
         app.pop("messages", None)
         app["candidate_name"] = candidate_name(app)
@@ -548,6 +559,7 @@ async def get_job_ranking(job_id: str,
         
         leaderboard.append(app)
     await _attach_cover_letters(leaderboard)
+    await _name_offer_senders(leaderboard)
     job["num_applications"] = total  # the stored counter is never updated (live_job_counts)
 
     job["id"] = job.get("id") or str(job.pop("_id", ""))
@@ -798,7 +810,8 @@ async def live_job_counts(job: dict) -> None:
 
 @router.get("/public/{job_id}", response_model=JobResponse)
 async def get_public_job_detail(job_id: str, request: Request,
-                                current_user: Optional[CurrentUser] = Depends(get_current_user_optional)):
+                                current_user: Optional[CurrentUser] = Depends(get_current_user_optional),
+                                track: bool = Query(True, description="false: không tính lượt xem (máy chủ web đọc để làm thẻ chia sẻ)")):
     try:
         obj_id = ObjectId(job_id)
     except Exception:
@@ -817,7 +830,7 @@ async def get_public_job_detail(job_id: str, request: Request,
         raise HTTPException(status_code=404, detail="Không tìm thấy việc làm hoặc chiến dịch đã đóng")
 
     from app.services.view_counter import should_count
-    if job.get("status") == JobStatus.OPEN.value and should_count(request, "job", job["id"], job.get("company_id")):
+    if track and job.get("status") == JobStatus.OPEN.value and should_count(request, "job", job["id"], job.get("company_id")):
         await JobRepository.update_custom({"_id": obj_id}, {"$inc": {"view_count": 1}})
         job["view_count"] = job.get("view_count", 0) + 1
     await live_job_counts(job)
@@ -825,6 +838,17 @@ async def get_public_job_detail(job_id: str, request: Request,
     job["company_name"] = company.get("name") or "Công ty Ẩn danh"
     job["company_response"] = await response_time.company_response(job["company_id"])
     return job
+
+
+async def _name_offer_senders(applications: list) -> None:
+    """H5: the Owner sees who prepared the offer that waits for approval."""
+    from app.repositories.user_repository import UserRepository
+    waiting = [a["offer_request"] for a in applications if a.get("offer_request")]
+    ids = [ObjectId(r["requested_by_user_id"]) for r in waiting if ObjectId.is_valid(r.get("requested_by_user_id") or "")]
+    names = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
+        {"_id": {"$in": ids}}, projection={"full_name": 1, "email": 1}, limit=0, include_deleted=True)} if ids else {}
+    for request in waiting:
+        request["requested_by"] = names.get(request.get("requested_by_user_id")) or "Nhân sự cũ"
 
 
 async def _knows_job(job_id: str, user: Optional[CurrentUser]) -> bool:

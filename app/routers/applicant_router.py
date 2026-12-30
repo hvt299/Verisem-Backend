@@ -127,7 +127,7 @@ async def list_open_jobs():
 MY_APPLICATION_FIELDS = (
     "job_id", "company_id", "applicant_user_id", "source", "status", "applied_at", "updated_at", "is_viewed", "viewed_at",
     "withdrawn_at", "cover_letter_id", "cv_snapshot", "status_history", "offer_detail", "messages", "nudged_at",
-    "reapplied_count",
+    "reapplied_count", "screening_answers",
 )
 NUDGE_AFTER_DAYS = 7
 MAX_REAPPLIES = 1
@@ -777,6 +777,7 @@ async def withdraw_application(
         {"_id": ObjectId(application_id), "applicant_user_id": current_applicant.id,
          "status": {"$in": list(WITHDRAWABLE_STATUSES)}},
         {"$set": {"status": ApplicationStatus.WITHDRAWN.value, "updated_at": now, "withdrawn_at": now},
+         "$unset": {"offer_request": ""},
          "$push": {"status_history": {"from_status": app_doc.get("status"), "to_status": ApplicationStatus.WITHDRAWN.value,
                                       "changed_by_user_id": current_applicant.id, "changed_at": now}}},
     )
@@ -1203,6 +1204,7 @@ async def unsave_job(job_id: str, current_applicant: CurrentUser = Depends(requi
 
 @router.get("/saved-jobs/list")
 async def get_saved_jobs(current_applicant: CurrentUser = Depends(require_applicant)):
+    from app.services.public_job_search import PUBLIC_JOB_PROJECTION
     saved = await SavedJobRepository.get_by_user_id(current_applicant.id)
     job_ids = [s["job_id"] for s in saved]
     from app.repositories.job_repository import JobRepository
@@ -1233,6 +1235,8 @@ async def get_saved_jobs(current_applicant: CurrentUser = Depends(require_applic
         j["company_name"] = j.get("company_info", {}).get("name", "Công ty Ẩn danh")
         j["company_logo"] = j.get("company_info", {}).get("logo_url")
         j.pop("company_info", None)
+        for field in PUBLIC_JOB_PROJECTION:  # the HR side of the job: its team, scoring, talent search results
+            j.pop(field, None)
     return {"status": "success", "data": jobs}
 
 # COR-17: there used to be two route sets for following a company (POST with a body and
@@ -1270,5 +1274,7 @@ async def get_saved_companies(current_applicant: CurrentUser = Depends(require_a
         return {"status": "success", "data": []}
     from app.repositories.company_repository import CompanyRepository
     from bson import ObjectId
-    companies = await CompanyRepository.find_many({"_id": {"$in": [ObjectId(cid) for cid in company_ids]}})
+    from app.routers.company_router import PUBLIC_HIDDEN_FIELDS
+    companies = await CompanyRepository.find_many({"_id": {"$in": [ObjectId(cid) for cid in company_ids]}},
+                                                  projection=PUBLIC_HIDDEN_FIELDS, limit=0)
     return {"status": "success", "data": companies}

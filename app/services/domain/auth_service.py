@@ -56,10 +56,10 @@ from app.repositories.cv_repository import CVRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.services.audit_service import log_action
-from app.services.email_service import email_language, send_verification_email, send_reset_password_email
+from app.services.email_service import OPTIONAL_EMAILS, email_language, wants_email, send_verification_email, send_reset_password_email
 from app.core.security import (
     get_password_hash, verify_password, create_access_token, build_token_payload,
-    encode_token, decode_token, revoke_user_tokens, TOKEN_EMAIL_VERIFY, TOKEN_INVITE,
+    encode_token, decode_token, revoke_user_tokens, TOKEN_EMAIL_VERIFY,
 )
 from app.middleware.rate_limit import login_failure_throttle, login_failure_email_ceiling, forgot_password_throttle
 
@@ -68,7 +68,7 @@ logger = logging.getLogger(__name__)
 SELF_REGISTERABLE_ROLES = (UserRole.APPLICANT, UserRole.HR_OWNER)
 # Version of the Terms and Privacy Policy shown on the website (Verisem-Web locales/*/legal.json; the date is
 # in terms.hero.desc and privacy.hero.desc of public_pages.json). Change it whenever either text changes.
-TERMS_VERSION = "2026-12-30"
+TERMS_VERSION = "2026-12-31"
 LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
 LINKEDIN_CLIENT_SECRET = os.environ.get("LINKEDIN_CLIENT_SECRET", "")
 
@@ -136,7 +136,8 @@ class AuthService:
 
         if payload.invite_token:
             try:
-                token_data = decode_token(payload.invite_token, TOKEN_INVITE)
+                from app.services.company_members import tell_joined, usable_invitation
+                token_data = await usable_invitation(payload.invite_token)
                 if token_data.get("email") != payload.email:
                     raise HTTPException(status_code=400, detail="Email đăng ký không khớp email mời!")
                 if await UserRepository.get_by_email(payload.email):
@@ -160,6 +161,7 @@ class AuthService:
                 
                 if token_data.get("role") == UserRole.APPLICANT.value:
                     await ApplicantProfileRepository.create({"user_id": str(user_id), "created_at": datetime.now(timezone.utc)})
+                await tell_joined(token_data, str(user_id), payload.full_name)
                 return {"status": "success", "message": "Gia nhập thành công!"}
             except jwt.PyJWTError:
                 raise HTTPException(status_code=400, detail="Link mời không hợp lệ.")
@@ -233,7 +235,7 @@ class AuthService:
             for app in apps:
                 update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
                                    "applicant_anonymized_at": now, "updated_at": now},
-                          "$unset": {"messages": "", "screening_answers": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
+                          "$unset": {"messages": "", "screening_answers": "", "offer_request.candidate_message": "", "onboarding.note": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
                 if app.get("status") in open_statuses:
                     update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
                     update["$push"] = {"status_history": {"from_status": app.get("status"),
@@ -296,6 +298,8 @@ class AuthService:
              "$unset": {"phone": "", "bio": "", "github": "", "linkedin": "", "job_title_internal": ""},
              "$inc": {"token_version": 1}}
         )
+        from app.services.company_workspace import forget_person
+        await forget_person(current_user.id, user.get("email"))
         if user.get("role") == UserRole.APPLICANT.value:
             await ApplicantProfileRepository.update_custom({"user_id": current_user.id}, {"$set": {"deleted_at": utc_now()}, "$unset": {"phone": "", "address": ""}})
             await AuthService.anonymize_applications(current_user.id)
@@ -374,12 +378,13 @@ class AuthService:
 
         if not user:
             consents = consent_fields(social_request)
-            company_id, department = None, {}
+            company_id, department, invited = None, {}, None
             assigned_role = social_request.role
 
             if social_request.invite_token:
                 try:
-                    token_data = decode_token(social_request.invite_token, TOKEN_INVITE)
+                    from app.services.company_members import usable_invitation
+                    token_data = invited = await usable_invitation(social_request.invite_token)
                     if token_data.get("email") != email:
                         raise HTTPException(status_code=400, detail="Email tài khoản xã hội không khớp với email được mời!")
                     assigned_role = token_data.get("role", UserRole.HR_MEMBER.value)
@@ -423,7 +428,10 @@ class AuthService:
                 **consents,
             }
             user_id = await UserRepository.create(new_user)
-            
+            if invited:
+                from app.services.company_members import tell_joined
+                await tell_joined(invited, str(user_id), full_name)
+
             if role_val == UserRole.APPLICANT.value or role_val == UserRole.APPLICANT:
                 profile_data = {"user_id": str(user_id), "created_at": datetime.now(timezone.utc), "deleted_at": None}
                 
@@ -567,6 +575,7 @@ class AuthService:
             "is_searchable": bool(profile.get("is_searchable", False)),
             "hidden_from_companies": hidden_from,
             "job_alerts": bool(profile.get("job_alerts", False)),
+            "email_prefs": {kind: wants_email(user, kind) for kind in OPTIONAL_EMAILS},
             "avatar_url": user.get("avatar_url", ""),
             "role": user.get("role"),
             "company_id": user.get("company_id"),
@@ -584,6 +593,9 @@ class AuthService:
             value = getattr(profile_data, field, None)
             if value is not None:
                 user_update[field] = value
+
+        if getattr(profile_data, "email_prefs", None) is not None:
+            user_update["email_prefs"] = {**(user.get("email_prefs") or {}), **profile_data.email_prefs}
 
         if profile_data.avatar is not None:
             user_update["avatar_url"] = profile_data.avatar

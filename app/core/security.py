@@ -46,8 +46,9 @@ def get_password_hash(password: str):
 TOKEN_ACCESS = "access"
 TOKEN_EMAIL_VERIFY = "email_verify"
 TOKEN_INVITE = "invite"
+TOKEN_EMAIL_CHANGE = "email_change"
 TOKEN_FILE = "file"  # SEC-06: short-lived link to a private file (app/core/file_links.py)
-_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE, TOKEN_FILE)
+_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE, TOKEN_EMAIL_CHANGE, TOKEN_FILE)
 
 
 def _signing_key(purpose: str) -> bytes:

@@ -5,7 +5,8 @@ Now the parsed file waits as a hidden document (`deleted_at` set, `pending_repla
 answers. "Replace" shows it in place of the old one; the old document stays, hidden, because
 applications made with it are still scored and shown with that version.
 """
-from datetime import datetime, timezone
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from bson import ObjectId
@@ -14,6 +15,9 @@ from fastapi import HTTPException
 from app.repositories.cv_repository import CVRepository
 from app.repositories.user_interactions_repository import TalentPoolRepository
 from app.services.storage_service import delete_file_from_cloudinary
+
+logger = logging.getLogger(__name__)
+KEEP_UNANSWERED_DAYS = 7
 
 
 def version_ids(cv: dict) -> list:
@@ -39,6 +43,21 @@ async def save_pending(existing: dict, record: dict) -> str:
         await _discard(old)
     return await CVRepository.create({**record, "pending_replace_of": existing["id"],
                                       "deleted_at": datetime.now(timezone.utc)})
+
+
+async def drop_unanswered(now: Optional[datetime] = None) -> int:
+    """HR closed the page without choosing: the old CV stays and the file is not kept for ever."""
+    limit = (now or datetime.now(timezone.utc)) - timedelta(days=KEEP_UNANSWERED_DAYS)
+    waiting = await CVRepository.find_many({"pending_replace_of": {"$ne": None}, "deleted_at": {"$lt": limit}},
+                                           projection={"file_url": 1}, limit=0, include_deleted=True)
+    dropped = 0
+    for pending in waiting:
+        try:
+            await _discard(pending)
+            dropped += 1
+        except Exception:
+            logger.exception("Could not drop the unanswered CV version %s", pending["id"])
+    return dropped
 
 
 async def answer(pending_id: str, replace: bool, scope: dict, user_id: str, company_id: str) -> Optional[str]:

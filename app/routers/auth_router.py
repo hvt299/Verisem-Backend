@@ -2,8 +2,8 @@ import os
 from typing import List, Literal, Optional
 import re
 from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.middleware.rate_limit import limiter, user_key, client_ip
 from app.schemas.common_schema import UserRole
@@ -13,6 +13,7 @@ from app.schemas.shared_schema import LocationDetail
 from app.core.security import (
     CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, ACCESS_TOKEN_EXPIRE_MINUTES,
 )
+from app.services import account_data, cv_files
 from app.services.domain.auth_service import AuthService
 from app.services.industry_codes import check_company_industries, check_industry
 
@@ -75,6 +76,8 @@ class ProfileUpdate(BaseModel):
     external_cv_links: Optional[list[ExternalCVLinkDTO]] = None
     is_searchable: Optional[bool] = None
     hidden_from_company_ids: Optional[List[str]] = Field(default=None, max_length=50, description="Công ty không được thấy tôi khi săn ứng viên")
+    email_prefs: Optional[dict[Literal["messages", "interview_reminders", "saved_jobs", "job_changes"], bool]] = Field(
+        default=None, description="Email được nhận; loại không ghi là vẫn nhận")
     job_alerts: Optional[bool] = Field(default=None, description="Nhận email việc phù hợp mỗi tuần")
     headline: Optional[str] = None
     expected_salary_min: Optional[int] = None
@@ -246,6 +249,39 @@ async def get_current_user_profile(current_user: CurrentUser = Depends(get_curre
         "company_id": profile_data["company_id"],
         "language": profile_data["language"],
     }
+
+class EmailChangeRequest(BaseModel):
+    new_email: EmailStr
+    password: str = Field(..., max_length=200)
+
+
+class EmailChangeConfirm(BaseModel):
+    token: str = Field(..., max_length=2000)
+
+
+@router.post("/me/email", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def change_email(request: Request, response: Response, payload: EmailChangeRequest, background_tasks: BackgroundTasks,
+                       current_user: CurrentUser = Depends(get_current_user)):
+    return await account_data.request_email_change(current_user.id, str(payload.new_email), payload.password, background_tasks)
+
+
+@router.post("/confirm-email-change", tags=["Profile"])
+@limiter.limit("20/hour")
+async def confirm_email_change(request: Request, response: Response, payload: EmailChangeConfirm, background_tasks: BackgroundTasks):
+    """Opened from the new mailbox, signed in or not. POST: a mail scanner that opens links changes nothing."""
+    result = await account_data.confirm_email_change(payload.token, background_tasks)
+    response.delete_cookie(key="token", path="/")
+    return result
+
+
+@router.get("/me/data", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def download_my_data(request: Request, background_tasks: BackgroundTasks, current_user: CurrentUser = Depends(get_current_user)):
+    path = await account_data.export(current_user.id)
+    background_tasks.add_task(cv_files.remove, path)
+    return FileResponse(path, media_type="application/zip", filename="verisem_du_lieu_cua_toi.zip", background=background_tasks)
+
 
 @router.delete("/me/anonymize", status_code=200, tags=["Profile"])
 async def anonymize_account(current_user: CurrentUser = Depends(get_current_user)):

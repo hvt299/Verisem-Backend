@@ -305,7 +305,7 @@ def test_excel_list_is_ready_to_use(flow, limits):
     assert (cell(main, 5, "Kỹ năng khớp").value, cell(main, 5, "Kỹ năng còn thiếu").value) == ("Python", "Go")
     assert cell(main, 5, "Ghi chú").value == "Nói tốt\nHẹn vòng 2"
     assert cell(main, 6, "Lý do từ chối").value is None  # not rejected any more
-    assert main.freeze_panes == "C5" and main.auto_filter.ref == "A4:W6"
+    assert main.freeze_panes == "C5" and main.auto_filter.ref == "A4:Y6"
     assert [cell(others, i, "Họ tên").value for i in (5, 6)] == ["Đã Rút", "Bị Loại"]
     assert cell(others, 5, "Số điện thoại").value == "+84 912 345 678"
     assert cell(others, 6, "Lý do từ chối").value == "Thiếu kinh nghiệm"

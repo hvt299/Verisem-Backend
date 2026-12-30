@@ -65,9 +65,9 @@ def applied_pool_query(app_scope: dict) -> dict:
 
 
 async def build_pool(cv_scope: dict, app_scope: dict, company_id: Optional[str]) -> list:
-    cvs = await CVRepository.find_all(dict(cv_scope), projection=CV_PROJECTION, limit=500)
+    cvs = await CVRepository.find_all(dict(cv_scope), projection=CV_PROJECTION, limit=0)  # all of them: 500 hid the oldest
     apps = await ApplicationRepository.find_many(applied_pool_query(app_scope), projection=APP_PROJECTION,
-                                                 sort=[("applied_at", -1)], limit=2000)
+                                                 sort=[("applied_at", -1)], limit=0)
 
     job_ids = {a.get("job_id") for a in apps if ObjectId.is_valid(a.get("job_id") or "")}
     jobs = await JobRepository.find_many({"_id": {"$in": [ObjectId(j) for j in job_ids]}},

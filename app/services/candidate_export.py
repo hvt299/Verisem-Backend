@@ -25,14 +25,14 @@ ROUND_LABELS = {"scheduled": "sắp diễn ra", "completed": "đã xong", "cance
 
 # (header, width in Excel)
 COLUMNS = [
-    ("Hạng", 7), ("Họ tên", 26), ("Số điện thoại", 16), ("Email", 30), ("Trạng thái", 14),
+    ("Hạng", 7), ("Họ tên", 26), ("Số điện thoại", 16), ("Email", 30), ("Trạng thái", 14), ("Nhận việc", 13),
     ("Tổng điểm", 11), ("Xếp loại", 15), ("Kỹ năng", 10), ("Kinh nghiệm", 13), ("Học vấn", 10),
     ("Ngữ nghĩa", 11), ("Điểm phạt", 11), ("Cảnh báo gian lận", 18), ("Số năm KN", 11),
     ("Vị trí gần nhất", 24), ("Kỹ năng khớp", 36), ("Kỹ năng còn thiếu", 36), ("Phỏng vấn", 40),
-    ("Ghi chú", 40), ("Lý do từ chối", 30), ("Nguồn", 17), ("Ngày nộp", 17), ("File CV", 28),
+    ("Câu trả lời khi nộp đơn", 44),    ("Ghi chú", 40), ("Lý do từ chối", 30), ("Nguồn", 17), ("Ngày nộp", 17), ("File CV", 28),
 ]
 HEADERS = [name for name, _ in COLUMNS]
-WRAPPED = {"Kỹ năng khớp", "Kỹ năng còn thiếu", "Phỏng vấn", "Ghi chú", "Lý do từ chối"}
+WRAPPED = {"Kỹ năng khớp", "Kỹ năng còn thiếu", "Phỏng vấn", "Câu trả lời khi nộp đơn", "Ghi chú", "Lý do từ chối"}
 HEADER_ROW = 4
 
 
@@ -60,6 +60,12 @@ def _note_text(note) -> str:
     return str(note or "")
 
 
+def _answers_text(app: dict) -> str:
+    said = {"yes": "Có", "no": "Không"}
+    return "\n".join(f"{a.get('question')}: {said.get(a.get('answer'), a.get('answer')) if a.get('kind') == 'yes_no' else a.get('answer')}"
+                     for a in app.get("screening_answers") or [] if isinstance(a, dict))
+
+
 def _row(rank, app: dict, rounds: list) -> list:
     snap = app.get("cv_snapshot") or {}
     info = snap.get("candidate_info") or {}
@@ -75,6 +81,7 @@ def _row(rank, app: dict, rounds: list) -> list:
         info.get("full_name") or snap.get("display_name") or snap.get("filename"),
         info.get("phone"), info.get("email"),
         STATUS_LABELS.get(status, status),
+        {"started": "Đã đi làm", "no_show": "Không đến"}.get((app.get("onboarding") or {}).get("result")),
         score.get("total_score"), TIER_LABELS.get(score.get("match_tier"), score.get("match_tier")),
         parts.get("skills_score"), parts.get("experience_score"), parts.get("education_score"),
         parts.get("nlp_score"), parts.get("penalty_score"),
@@ -83,6 +90,7 @@ def _row(rank, app: dict, rounds: list) -> list:
         ", ".join(d["skill"] for d in details if d.get("matched")),
         ", ".join(d["skill"] for d in details if not d.get("matched")),
         interviews,
+        _answers_text(app),
         "\n".join(filter(None, (_note_text(n) for n in app.get("notes") or []))),
         app.get("rejection_reason") if status == S.REJECTED.value else None,
         SOURCE_LABELS.get(app.get("source"), app.get("source")),

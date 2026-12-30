@@ -17,7 +17,7 @@ API = "/api/v1"
 @pytest.fixture
 def team(client, db, make_user, monkeypatch):
     sent = []
-    monkeypatch.setattr("app.routers.company_router.send_hr_invite_email", lambda _bg, **kw: sent.append(kw))
+    monkeypatch.setattr("app.services.email_service.send_hr_invite_email", lambda _bg, **kw: sent.append(kw))
     company = str(ObjectId())
     run(db.companies.insert_one({"_id": ObjectId(company), "name": "Acme", "status": "verified", "deleted_at": None}))
     owner_id, owner_h = make_user("hr_owner", company_id=company)

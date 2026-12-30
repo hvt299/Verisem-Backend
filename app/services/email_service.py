@@ -73,6 +73,20 @@ def email_language(user: Optional[dict]) -> str:
     return "en" if (user or {}).get("language") == "en" else "vi"
 
 
+# E-mails a user may turn off (users.email_prefs, on unless set to False). Results, interview
+# invitations, security and billing e-mails are always sent; the same news stays in the app.
+OPTIONAL_EMAILS = ("messages", "interview_reminders", "saved_jobs", "job_changes")
+
+
+def wants_email(user: Optional[dict], kind: str) -> bool:
+    return ((user or {}).get("email_prefs") or {}).get(kind) is not False
+
+
+async def wants_email_id(user_id: Optional[str], kind: str) -> bool:
+    from app.repositories.user_repository import UserRepository
+    return wants_email(await UserRepository.get_by_id(user_id) if user_id else None, kind)
+
+
 async def language_of(user_id: Optional[str]) -> str:
     from app.repositories.user_repository import UserRepository
     return email_language(await UserRepository.get_by_id(user_id) if user_id else None)

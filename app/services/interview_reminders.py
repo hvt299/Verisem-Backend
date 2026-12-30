@@ -16,7 +16,7 @@ from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.common_schema import NotificationActorType
 from app.services.application_workflow import ROUND_SCHEDULED, candidate_name, format_vn
-from app.services.email_service import email_language, language_of, send_plain_email
+from app.services.email_service import email_language, language_of, send_plain_email, wants_email, wants_email_id
 from app.services.notify import members_only, notify
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ async def _remind(interview: dict, mails: BackgroundTasks) -> None:
                      "/applicant/my-applications", to=NotificationActorType.APPLICANT.value,
                      action_type="interview_scheduled", entity={"type": "application", "id": app["id"]})
     email = ((app.get("cv_snapshot") or {}).get("candidate_info") or {}).get("email")
-    if email:
+    if email and await wants_email_id(applicant_id, "interview_reminders"):
         lang = await language_of(applicant_id)
         en = lang == "en"
         send_plain_email(
@@ -60,7 +60,7 @@ async def _remind(interview: dict, mails: BackgroundTasks) -> None:
     await notify(panel, "Sắp tới giờ phỏng vấn ứng viên", f"{name}: {title}, {format_vn(start)}", "/hr/interviews",
                  action_type="interview_scheduled", entity={"type": "interview", "id": str(interview["_id"])})
     for user in await UserRepository.find_many({"_id": {"$in": [ObjectId(i) for i in panel]}}, limit=0) if panel else []:
-        if user.get("email"):
+        if user.get("email") and wants_email(user, "interview_reminders"):
             lang = email_language(user)
             en = lang == "en"
             send_plain_email(

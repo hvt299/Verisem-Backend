@@ -83,6 +83,22 @@ async def auto_expire_stale_applications():
             logger.info(f"Cronjob Applications: đã nhắc {reminded} HR về đơn chờ lâu.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi remind_waiting_applications: {str(e)}")
+    # New CV versions HR never answered about.
+    try:
+        from app.services.cv_versions import drop_unanswered
+        dropped = await drop_unanswered()
+        if dropped > 0:
+            logger.info(f"Cronjob Applications: đã bỏ {dropped} bản CV mới không được chọn sau 7 ngày.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi drop_unanswered: {str(e)}")
+    # Saved jobs closing within 2 days, for the applicants who have not applied.
+    try:
+        from app.services.saved_job_reminders import remind_saved_jobs
+        reminded = await remind_saved_jobs()
+        if reminded > 0:
+            logger.info(f"Cronjob Applications: đã nhắc {reminded} ứng viên về việc đã lưu sắp hết hạn.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi remind_saved_jobs: {str(e)}")
     # Mondays: the new jobs that match, for the applicants who asked for the e-mail.
     try:
         from app.services.job_alerts import send_job_alerts

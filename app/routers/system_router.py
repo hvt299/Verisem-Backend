@@ -120,6 +120,24 @@ async def my_reports(current_user: CurrentUser = Depends(get_current_user)):
         sort=[("created_at", -1)], limit=50)
     return {"status": "success", "data": reports}
 
+@router.get("/sitemap")
+async def public_pages():
+    """B4: every public page a search engine may read, for the web app's sitemap.xml."""
+    from app.database.config import Collections, get_db
+    db = get_db()
+
+    def row(doc: dict, key: str = "_id") -> dict:
+        return {"id": str(doc[key]), "updated_at": doc.get("updated_at") or doc.get("created_at")}
+    dates = {"created_at": 1, "updated_at": 1}
+    companies = await db[Collections.COMPANIES].find({"status": CompanyStatus.VERIFIED.value, "deleted_at": None}, dates).to_list(None)
+    jobs = await db[Collections.JOBS].find(
+        {"status": JobStatus.OPEN.value, "deleted_at": None, "company_id": {"$in": [str(c["_id"]) for c in companies]},
+         "$or": [{"deadline": None}, {"deadline": {"$gte": datetime.now(timezone.utc)}}]}, dates).sort("created_at", -1).to_list(20000)
+    posts = await db[Collections.BLOG_POSTS].find({"is_published": True, "deleted_at": None}, {**dates, "slug": 1}).to_list(None)
+    return {"status": "success", "data": {"jobs": [row(j) for j in jobs], "companies": [row(c) for c in companies],
+                                          "posts": [row(p, "slug") for p in posts if p.get("slug")]}}
+
+
 @router.get("/blogs")
 async def get_public_blogs(
     category: Optional[str] = Query(None, description="Lọc theo danh mục"),
@@ -133,17 +151,14 @@ async def get_public_blogs(
     return {"status": "success", "data": blogs}
 
 @router.get("/blogs/{slug}")
-async def get_blog_detail(slug: str):
+async def get_blog_detail(slug: str, track: bool = Query(True, description="false: không tính lượt xem (máy chủ web đọc để làm thẻ chia sẻ)")):
     blog = await BlogRepository.find_one({"slug": slug, "is_published": True})
     if not blog:
         raise HTTPException(status_code=404, detail="Bài viết không tồn tại hoặc đã bị ẩn")
         
-    await BlogRepository.update_custom(
-        {"_id": ObjectId(blog["id"])},
-        {"$inc": {"view_count": 1}}
-    )
-    
-    blog["view_count"] = blog.get("view_count", 0) + 1
+    if track:
+        await BlogRepository.update_custom({"_id": ObjectId(blog["id"])}, {"$inc": {"view_count": 1}})
+        blog["view_count"] = blog.get("view_count", 0) + 1
     return {"status": "success", "data": blog}
 
 @router.get("/locations")

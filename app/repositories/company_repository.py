@@ -25,6 +25,15 @@ async def invalidate_public_company_cache():
 class CompanyRepository(BaseRepository):
     collection_name = Collections.COMPANIES
 
+    @classmethod
+    def _format_doc(cls, doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Without `hr_workspace`: company documents are sent to applicants, administrators and HR
+        members as they are. app/services/company_workspace.py is the only reader."""
+        doc = super()._format_doc(doc)
+        if doc:
+            doc.pop("hr_workspace", None)
+        return doc
+
     # Every write may change what the public list shows (status, name, logo...).
     @classmethod
     async def update(cls, *args, **kwargs) -> int:

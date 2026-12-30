@@ -7,6 +7,18 @@ from app.repositories.company_repository import CompanyRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.common_schema import JobStatus, ApplicationStatus, UserRole, CompanyStatus
 
+VN_TZ = timezone(timedelta(hours=7))
+
+
+async def _applied_in_vietnam(query: dict, since: datetime) -> list:
+    """When each application was sent, in Vietnam time. Grouping by day or hour in the database used
+    UTC: an application of 8 in the morning was counted at 1 in the night."""
+    rows = await ApplicationRepository.find_many({**query, "deleted_at": None, "applied_at": {"$gte": since}},
+                                                 projection={"applied_at": 1}, limit=0)
+    times = [r["applied_at"] for r in rows if isinstance(r.get("applied_at"), datetime)]
+    return [(t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(VN_TZ) for t in times]
+
+
 class AnalyticsService:
     
     @staticmethod
@@ -425,14 +437,12 @@ class AnalyticsService:
 
         trend_chart = []
         for i in range(min(days, 30) - 1, -1, -1):
-            date_str = (now - timedelta(days=i)).strftime("%d/%m")
+            date_str = (now - timedelta(days=i)).astimezone(VN_TZ).strftime("%d/%m")
             trend_chart.append({"date": date_str, "cv_count": 0})
-            
-        raw_trend = await ApplicationRepository.aggregate_applications([
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": now - timedelta(days=min(days, 30))}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%d/%m", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        trend_dict = {item.get("_id"): item["count"] for item in raw_trend}
+
+        trend_dict: dict = {}
+        for t in await _applied_in_vietnam({"job_id": {"$in": job_ids}}, now - timedelta(days=min(days, 30))):
+            trend_dict[f"{t:%d/%m}"] = trend_dict.get(f"{t:%d/%m}", 0) + 1
         for day in trend_chart:
             day["cv_count"] = trend_dict.get(day["date"], 0)
 
@@ -545,47 +555,15 @@ class AnalyticsService:
             lvl = item.get("_id") or "Không rõ"
             education_reasons_chart.append({"name": lvl, "value": item["count"], "color": edu_colors[idx % len(edu_colors)]})
         
-        # 6. Apply Time Heatmap (Real Data using $hour and $dayOfWeek)
-        apply_time_heatmap = []
-        days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        # 6. Apply Time Heatmap: day of the week and part of the day, Vietnam time
+        days = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
         shifts = ["Đêm (0-6h)", "Sáng (6-12h)", "Chiều (12-18h)", "Tối (18-24h)"]
-        
-        for d in days:
-            for s in shifts:
-                apply_time_heatmap.append({"day": d, "shift": s, "value": 0})
-                
-        heatmap_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
-            {"$project": {
-                "dayOfWeek": {"$dayOfWeek": "$applied_at"},
-                "hour": {"$hour": "$applied_at"}
-            }},
-            {"$group": {
-                "_id": {"day": "$dayOfWeek", "hour": "$hour"},
-                "count": {"$sum": 1}
-            }}
-        ]
-        raw_heatmap = await ApplicationRepository.aggregate_applications(heatmap_pipeline)
-        
-        for item in raw_heatmap:
-            _id = item.get("_id")
-            count = item.get("count", 0)
-            if not _id: continue
-            
-            day_idx = _id.get("day", 1) - 1 # 1 is Sunday
-            hour = _id.get("hour", 0)
-            
-            day_label = days[day_idx]
-            shift_label = "Đêm (0-6h)"
-            if 6 <= hour < 12: shift_label = "Sáng (6-12h)"
-            elif 12 <= hour < 18: shift_label = "Chiều (12-18h)"
-            elif 18 <= hour <= 23: shift_label = "Tối (18-24h)"
-            
-            for cell in apply_time_heatmap:
-                if cell["day"] == day_label and cell["shift"] == shift_label:
-                    cell["value"] += count
+        sent = {}
+        for t in await _applied_in_vietnam({"job_id": {"$in": job_ids}}, thirty_days_ago):
+            cell = (days[t.weekday()], shifts[t.hour // 6])
+            sent[cell] = sent.get(cell, 0) + 1
+        apply_time_heatmap = [{"day": d, "shift": s, "value": sent.get((d, s), 0)} for d in ["CN", *days[:6]] for s in shifts]
 
-        
         # Experience Distribution (Moved from Dashboard)
         exp_pipeline = [
             {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
@@ -774,14 +752,12 @@ class AnalyticsService:
         now = datetime.now(timezone.utc)
         activity_chart = []
         for i in range(13, -1, -1):
-            date_str = (now - timedelta(days=i)).strftime("%d/%m")
+            date_str = (now - timedelta(days=i)).astimezone(VN_TZ).strftime("%d/%m")
             activity_chart.append({"date": date_str, "applied": 0})
 
-        raw_apps = await ApplicationRepository.aggregate_applications([
-            {"$match": {"applicant_user_id": user_id, "deleted_at": None, "applied_at": {"$gte": now - timedelta(days=14)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%d/%m", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        app_dict = {item.get("_id"): item["count"] for item in raw_apps}
+        app_dict: dict = {}
+        for t in await _applied_in_vietnam({"applicant_user_id": user_id}, now - timedelta(days=14)):
+            app_dict[f"{t:%d/%m}"] = app_dict.get(f"{t:%d/%m}", 0) + 1
         for day in activity_chart:
             day["applied"] = app_dict.get(day["date"], 0)
 

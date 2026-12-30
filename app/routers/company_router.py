@@ -4,15 +4,14 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body, Query
 from datetime import datetime, timedelta, timezone
 
-from app.core.security import CurrentUser, get_current_user, get_current_user_optional, require_hr, encode_token, TOKEN_INVITE
+from app.core.security import CurrentUser, get_current_user, get_current_user_optional, require_hr
 from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
 from app.services.audit_service import log_action
-from app.services.company_members import accept_invitation, invitation_state, invite_block, release_member, tell_owners_what_is_left
-from app.services.notify import notify, notify_admins
+from app.services.company_members import accept_invitation, invitation_state, release_member, require_founder, send_invitation, tell_owners_what_is_left
+from app.services.notify import notify_admins
 from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
-from app.services.email_service import email_language, send_hr_invite_email
 from app.services.analytics_service import AnalyticsService
 from app.repositories.user_repository import UserRepository
 from app.repositories.company_repository import CompanyRepository
@@ -262,48 +261,15 @@ async def invite_hr_member(
     if not company:
         raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu công ty")
 
-    if company.get("owner_user_id") and str(company.get("owner_user_id")) != str(current_user.id):
-        raise HTTPException(status_code=403, detail="Từ chối truy cập: Chỉ người tạo (Owner gốc) mới được quyền mời thành viên.")
+    require_founder(company, current_user)
 
     if payload.department_id:
         dept = await DepartmentRepository.get_by_id(payload.department_id)
         if not dept or dept.get("company_id") != current_user.company_id:
             raise HTTPException(status_code=400, detail="Phòng ban không tồn tại hoặc không thuộc công ty này")
         
-    user = await UserRepository.get_by_id(current_user.id)
-    
     safe_email = str(payload.email).strip()
-    existing_user = await UserRepository.find_one({"email": safe_email})
-    block = invite_block(existing_user, current_user.company_id)
-    if block:
-        raise HTTPException(status_code=400, detail=block)
-        
-    invite_token = encode_token(
-        TOKEN_INVITE,
-        {
-            "email": safe_email,
-            "company_id": current_user.company_id,
-            "role": UserRole.HR_MEMBER.value,
-            "department_id": payload.department_id,
-            "department_roles": payload.department_roles,
-        },
-        timedelta(days=7),
-    )
-    
-    send_hr_invite_email(
-        background_tasks, 
-        to=safe_email, 
-        inviter_name=user.get("full_name", "Quản lý"), 
-        company_name=company.get("name", "Công ty"), 
-        token=invite_token,
-        lang=email_language(existing_user or user),
-    )
-    if existing_user:  # already on Verisem: also shown in the app; nothing changes until they accept
-        await notify([existing_user["id"]], "Lời mời làm nhân sự tuyển dụng",
-                     f"{company.get('name') or 'Một công ty'} mời bạn vào nhóm tuyển dụng. Lời mời hết hạn sau 7 ngày.",
-                     f"/invite?token={invite_token}", to="applicant", sender_id=current_user.id, sender="hr_user",
-                     entity={"type": "company", "id": current_user.company_id})
-    
+    await send_invitation(background_tasks, current_user, safe_email, payload.department_id, payload.department_roles)
     return {"status": "success", "message": f"Đã gửi thư mời thành công đến {safe_email}"}
 
 
@@ -373,7 +339,7 @@ async def get_company_analytics(company_id: str, days: int = 30, current_user: C
 PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
     "license_file_url", "kyc_documents", "kyc_submitted_at", "kyc_approved_at", "owner_user_id",
     "credits_remaining", "current_plan_id", "current_period_start", "current_period_end",
-    "billing_migrated_at", "rejection_reason", "verified_by_admin_id",
+    "billing_migrated_at", "rejection_reason", "verified_by_admin_id", "hr_workspace",
 )}
 
 

@@ -53,7 +53,7 @@ def test_email_verification_token_is_not_an_access_token(client, db, monkeypatch
 
 def test_invite_token_is_not_an_access_token(client, db, make_user, monkeypatch):
     sent = {}
-    monkeypatch.setattr("app.routers.company_router.send_hr_invite_email",
+    monkeypatch.setattr("app.services.email_service.send_hr_invite_email",
                         lambda _bg, to, inviter_name, company_name, token, **_: sent.setdefault("token", token))
     company = str(ObjectId())
     run(db.companies.insert_one({"_id": ObjectId(company), "name": "Acme"}))

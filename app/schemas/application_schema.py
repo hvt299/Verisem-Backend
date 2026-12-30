@@ -92,6 +92,16 @@ class ApplicationUpdate(BaseModel):
     candidate_message: Optional[str] = Field(default=None, max_length=2000, description="Lời nhắn gửi ứng viên")
     offer: Optional[OfferDetail] = None
 
+class OfferDecision(BaseModel):
+    """The Owner's answer to an offer a member wants to send (H5)."""
+    approve: bool
+    reason: Optional[str] = Field(default=None, max_length=1000)
+
+class OnboardingUpdate(BaseModel):
+    """What happened after "hired" (H9); result None clears it."""
+    result: Optional[Literal["started", "no_show"]] = None
+    note: Optional[str] = Field(default=None, max_length=1000)
+
 class BulkStatusUpdate(BaseModel):
     application_ids: List[str] = Field(..., min_length=1, max_length=100)
     status: Literal["reviewing", "rejected"]

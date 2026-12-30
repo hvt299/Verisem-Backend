@@ -47,8 +47,8 @@ async def send_job_alerts(now: Optional[datetime] = None) -> int:
             send_plain_email(
                 mails, user["email"], user.get("full_name") or user["email"],
                 f"{len(jobs)} new {'job' if len(jobs) == 1 else 'jobs'} for you this week" if en else f"{len(jobs)} việc mới hợp với bạn tuần này",
-                (f"New jobs that match the skills in your CV:\n{lines}\n\nTo stop these e-mails, turn off \"Weekly job e-mail\" in your profile."
-                 if en else f"Việc mới khớp với kỹ năng trong CV của bạn:\n{lines}\n\nKhông muốn nhận nữa? Tắt \"Email việc phù hợp mỗi tuần\" ở trang Hồ sơ."),
+                (f"New jobs that match the skills in your CV:\n{lines}\n\nTo stop these e-mails, turn off \"Weekly job e-mail\" on the \"Account and data\" page."
+                 if en else f"Việc mới khớp với kỹ năng trong CV của bạn:\n{lines}\n\nKhông muốn nhận nữa? Tắt \"Email việc phù hợp mỗi tuần\" ở trang Tài khoản và dữ liệu."),
                 "/applicant/dashboard", "View the jobs" if en else "Xem việc phù hợp", lang)
             sent += 1
         except Exception:

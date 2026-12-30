@@ -107,7 +107,7 @@ async def pro_badges(user_ids: list) -> set:
     return {u for u, f in zip(ids, features) if (f or {}).get("has_pro_badge")}
 
 
-async def with_status(results: list, company_id: str, job_id: str) -> list:
+async def with_status(results: list, company_id: str, job_id: str, user=None) -> list:
     """Per-request flags (not cached): already applied to this job, saved, invited to this job. A
     person who hid from the company, or stopped being searchable, after the scan is left out."""
     ids = [r["applicant_user_id"] for r in results]
@@ -123,6 +123,10 @@ async def with_status(results: list, company_id: str, job_id: str) -> list:
     saved = {b.get("applicant_user_id"): b for b in await TalentPoolRepository.find_many(
         {"company_id": company_id, "applicant_user_id": {"$in": ids}}, limit=0)} if ids else {}
     badges = await pro_badges(ids)
+    from app.services.company_workspace import do_not_contact
+    labels = await do_not_contact(company_id, user)
+    emails = {u["id"]: u.get("email") for u in await UserRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]}}, projection={"email": 1}, limit=0)} if labels.entries else {}
     out = []
     for r in results:
         b = saved.get(r["applicant_user_id"]) or {}
@@ -133,6 +137,7 @@ async def with_status(results: list, company_id: str, job_id: str) -> list:
                     "has_pro_badge": r["applicant_user_id"] in badges,
                     "already_applied": r["applicant_user_id"] in applied,
                     "is_saved": bool(b),
+                    "do_not_contact": labels.find(user_id=r["applicant_user_id"], email=emails.get(r["applicant_user_id"])),
                     "invited": bool(invitation),
                     "invitation_response": ((invitation or {}).get("response") or {}).get("status")})
     return out
