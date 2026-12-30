@@ -16,6 +16,7 @@ from app.repositories.company_repository import CompanyRepository
 from app.repositories.job_repository import JobRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.notification_repository import NotificationRepository
+from app.services.notify import job_hr_ids, notify
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.repositories.system_settings_repository import SystemSettingsRepository
 from app.repositories.skill_repository import SkillRepository
@@ -364,6 +365,45 @@ class AdminService:
     # SYSTEM SETTINGS & MASTER DATA
     # ==========================================
     @staticmethod
+    async def list_orders(status: Optional[str], page: int, page_size: int):
+        from app.database.config import Collections, get_db
+        from app.services.application_workflow import VN_TZ
+        from app.services.domain.subscription_service import (ORDER_EXPIRED, ORDER_PAID, ORDER_PENDING, OWNER_COMPANY,
+                                                              SubscriptionService)
+        orders, now = get_db()[Collections.ORDERS], datetime.now(timezone.utc)
+        query: dict = {}
+        if status == ORDER_EXPIRED:  # a pending order past its time; it is stored as pending
+            query = {"$or": [{"status": ORDER_EXPIRED}, {"status": ORDER_PENDING, "expires_at": {"$lte": now}}]}
+        elif status == ORDER_PENDING:
+            query = {"status": ORDER_PENDING, "expires_at": {"$gt": now}}
+        elif status:
+            query = {"status": status}
+        total = await orders.count_documents(query)
+        rows = await orders.find(query).sort("created_at", -1).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
+
+        def ids(kind):
+            return [ObjectId(o["owner_id"]) for o in rows
+                    if (o.get("owner_type") == OWNER_COMPANY) == (kind == "company") and ObjectId.is_valid(o.get("owner_id") or "")]
+        companies = {c["id"]: c.get("name") for c in await CompanyRepository.find_many(
+            {"_id": {"$in": ids("company")}}, projection={"name": 1}, limit=0, include_deleted=True)} if ids("company") else {}
+        users = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
+            {"_id": {"$in": ids("user")}}, projection={"full_name": 1, "email": 1}, limit=0, include_deleted=True)} if ids("user") else {}
+
+        month = now.astimezone(VN_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+        async def received(extra):
+            sums = await orders.aggregate([
+                {"$match": {"status": ORDER_PAID, **extra}},
+                {"$group": {"_id": None, "amount": {"$sum": {"$ifNull": ["$paid_amount", "$amount"]}}, "count": {"$sum": 1}}},
+            ]).to_list(1)
+            return {"amount": sums[0]["amount"], "count": sums[0]["count"]} if sums else {"amount": 0, "count": 0}
+        return {"status": "success", "total": total, "page": page, "page_size": page_size,
+                "summary": {"all_time": await received({}), "this_month": await received({"paid_at": {"$gte": month}}),
+                            "needs_check": await orders.count_documents({"payment_issue": {"$nin": [None, ""]}})},
+                "data": [{**SubscriptionService.present_order(o), "owner_type": o.get("owner_type"),
+                          "owner_name": companies.get(o.get("owner_id")) or users.get(o.get("owner_id"))} for o in rows]}
+
+    @staticmethod
     async def get_system_settings():
         doc = await SystemSettingsRepository.find_one({"setting_type": "global_config"})
         if doc:
@@ -578,6 +618,10 @@ class AdminService:
         }
         
         await ReportRepository.update(report_id, update_data)
+        await notify([report.get("reporter_user_id")], "Báo cáo của bạn đã được xử lý",
+                     "Chúng tôi đã xem xét và có biện pháp với nội dung bạn báo cáo." if action == "resolve"
+                     else "Chúng tôi đã xem xét và chưa thấy vi phạm trong nội dung bạn báo cáo.", "/support#my-requests",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "report", "id": report_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -595,7 +639,11 @@ class AdminService:
         if not job:
             raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
             
-        await JobRepository.update(job_id, {"status": JobStatus.CLOSED.value, "is_suspended": True})
+        await JobRepository.update(job_id, {"status": JobStatus.CLOSED.value, "is_suspended": True, "suspend_reason": reason,
+                                            "closed_at": datetime.now(timezone.utc)})
+        await notify(await job_hr_ids(job), "Tin tuyển dụng bị khóa",
+                     f"Tin '{job.get('title')}' bị quản trị viên khóa. Lý do: {reason}", f"/hr/jobs/{job_id}", kind="error",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "job", "id": job_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -613,7 +661,10 @@ class AdminService:
         if not job:
             raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
             
-        await JobRepository.update(job_id, {"is_suspended": False})
+        await JobRepository.update(job_id, {"is_suspended": False, "suspend_reason": None})
+        await notify(await job_hr_ids(job), "Tin tuyển dụng đã được mở khóa",
+                     f"Tin '{job.get('title')}' đã được mở khóa. Bạn có thể bấm Mở lại tin.", f"/hr/jobs/{job_id}", kind="success",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "job", "id": job_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -660,6 +711,11 @@ class AdminService:
             update_data["last_replied_at"] = datetime.now(timezone.utc)
             
         await SupportTicketRepository.update(ticket_id, update_data)
+        if ticket.get("user_id") and (payload.reply_message or payload.status.value != ticket.get("status")):
+            await notify([ticket["user_id"]],
+                         "Yêu cầu hỗ trợ có phản hồi" if payload.reply_message else "Yêu cầu hỗ trợ đã cập nhật",
+                         f"{ticket.get('ticket_number') or ''} {ticket.get('subject') or ''}".strip(), "/support#my-requests",
+                         sender=NotificationActorType.ADMIN.value, entity={"type": "support_ticket", "id": ticket_id})
         
         if payload.reply_message and ticket.get("email"):
             ticket_num = ticket.get("ticket_number", ticket_id)

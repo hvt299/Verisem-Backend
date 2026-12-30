@@ -24,10 +24,11 @@ from fastapi import HTTPException
 from datetime import datetime, timezone
 
 from app.services.nlp_engine import GLOBAL_SYSTEM_SETTINGS
+from app.services.notify import notify_admins
 
 router = APIRouter(prefix="/api/v1/system", tags=["System & Master Data"])
 
-from app.core.security import get_current_user_optional, CurrentUser
+from app.core.security import get_current_user, get_current_user_optional, CurrentUser
 from fastapi import Depends
 
 
@@ -59,9 +60,11 @@ async def submit_report(request: Request, response: Response, payload: ReportCre
                    "status": ReportStatus.PENDING.value, "created_at": now, "updated_at": now})
 
     _id = await ReportRepository.create(record)
+    await notify_admins("Báo cáo vi phạm mới", f"{record['reason']}: {record['description'][:150]}", "/admin/reports",
+                        entity={"type": "report", "id": _id})
     return {"status": "success", "message": "Cảm ơn bạn đã báo cáo. Chúng tôi sẽ xem xét và xử lý sớm nhất có thể."}
 
-from app.core.security import get_current_user_optional, CurrentUser
+from app.core.security import get_current_user, get_current_user_optional, CurrentUser
 from fastapi import Depends
 import uuid
 
@@ -89,6 +92,8 @@ async def submit_support_ticket(
     record["ticket_number"] = f"ATS-{timestamp_hex}-{random_hex}"
     
     _id = await SupportTicketRepository.create(record)
+    await notify_admins("Yêu cầu hỗ trợ mới", f"{record['full_name']}: {record['subject']}", "/admin/support-tickets",
+                        entity={"type": "support_ticket", "id": _id})
     return {
         "status": "success", 
         "message": "Gửi yêu cầu hỗ trợ thành công. Chúng tôi sẽ phản hồi qua email của bạn sớm nhất.",
@@ -96,6 +101,24 @@ async def submit_support_ticket(
             "ticket_number": record["ticket_number"]
         }
     }
+
+@router.get("/support-tickets/mine")
+async def my_support_tickets(current_user: CurrentUser = Depends(get_current_user)):
+    """What I asked and the answer (sent by e-mail only, before). Admin notes stay internal."""
+    tickets = await SupportTicketRepository.find_many(
+        {"user_id": current_user.id},
+        projection={"ticket_number": 1, "category": 1, "subject": 1, "description": 1, "status": 1, "reply_message": 1,
+                    "last_replied_at": 1, "created_at": 1}, sort=[("created_at", -1)], limit=50)
+    return {"status": "success", "data": tickets}
+
+
+@router.get("/reports/mine")
+async def my_reports(current_user: CurrentUser = Depends(get_current_user)):
+    reports = await ReportRepository.find_many(
+        {"reporter_user_id": current_user.id},
+        projection={"target_type": 1, "reason": 1, "description": 1, "status": 1, "created_at": 1, "resolved_at": 1},
+        sort=[("created_at", -1)], limit=50)
+    return {"status": "success", "data": reports}
 
 @router.get("/blogs")
 async def get_public_blogs(

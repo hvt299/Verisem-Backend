@@ -129,10 +129,10 @@ def _write(ws, row: int, column: int, value):
     return cell
 
 
-def _fill_sheet(ws, job_title: str, subtitle: str, rows: list):
+def _fill_sheet(ws, job_title: str, subtitle: str, rows: list, columns: list = COLUMNS):
     _write(ws, 1, 1, job_title).font = Font(bold=True, size=14)
     _write(ws, 2, 1, subtitle)
-    for column, (name, width) in enumerate(COLUMNS, start=1):
+    for column, (name, width) in enumerate(columns, start=1):
         cell = _write(ws, HEADER_ROW, column, name)
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="E5E7EB")
@@ -141,9 +141,23 @@ def _fill_sheet(ws, job_title: str, subtitle: str, rows: list):
     for r, row in enumerate(rows, start=HEADER_ROW + 1):
         for column, value in enumerate(row, start=1):
             cell = _write(ws, r, column, value)
-            cell.alignment = Alignment(vertical="top", wrap_text=HEADERS[column - 1] in WRAPPED)
+            cell.alignment = Alignment(vertical="top", wrap_text=columns[column - 1][0] in WRAPPED)
     ws.freeze_panes = ws.cell(row=HEADER_ROW + 1, column=3)  # headers, rank and name stay visible
-    ws.auto_filter.ref = f"A{HEADER_ROW}:{get_column_letter(len(COLUMNS))}{HEADER_ROW + len(rows)}"
+    ws.auto_filter.ref = f"A{HEADER_ROW}:{get_column_letter(len(columns))}{HEADER_ROW + len(rows)}"
+
+
+def company_xlsx(company_name: str, jobs: dict, applications: list, rounds_by_application: dict) -> bytes:
+    """All applications of a company in one sheet: the job first, no rank across jobs."""
+    book = Workbook()
+    ws = book.active
+    ws.title = "Tất cả ứng viên"
+    columns = [("Tin tuyển dụng", 32)] + COLUMNS[1:]
+    rows = [[(jobs.get(a.get("job_id")) or {}).get("title") or "Tin đã xóa",
+             *_row(None, a, rounds_by_application.get(str(a.get("_id") or a.get("id")), []))[1:]] for a in applications]
+    _fill_sheet(ws, company_name, f"Xuất lúc {_date_text(datetime.now(timezone.utc))} · {len(rows)} hồ sơ", rows, columns)
+    buf = io.BytesIO()
+    book.save(buf)
+    return buf.getvalue()
 
 
 def to_xlsx(job: dict, ranked: list, others: list, now: datetime | None = None) -> bytes:

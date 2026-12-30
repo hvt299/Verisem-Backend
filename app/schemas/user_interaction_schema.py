@@ -24,6 +24,7 @@ class TalentPoolCreate(BaseModel):
     applicant_user_id: str = Field(..., description="ID ứng viên được đưa vào Talent Pool")
     notes: Optional[str] = Field(None, description="Ghi chú nội bộ của HR")
     tags: List[str] = Field(default=[], description="Keywords để filter (vd: 'React', 'Senior')")
+    job_id: Optional[str] = Field(None, description="Tin vừa quét ra ứng viên này, để giữ lại điểm và kỹ năng khớp")
 
 class RemoteFlexibilityEnum(str, Enum):
     REMOTE_ONLY = "remote_only"

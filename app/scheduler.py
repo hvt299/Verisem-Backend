@@ -67,6 +67,14 @@ async def auto_expire_stale_applications():
             logger.info(f"Cronjob Applications: {count} đơn chưa xử lý của tin đã đóng quá 30 ngày chuyển sang 'Hết hạn'.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi auto_expire_stale_applications: {str(e)}")
+    # The same daily sweep reminds HR, twice a week, of the applications still waiting.
+    try:
+        from app.services.response_time import remind_waiting_applications
+        reminded = await remind_waiting_applications()
+        if reminded > 0:
+            logger.info(f"Cronjob Applications: đã nhắc {reminded} HR về đơn chờ lâu.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi remind_waiting_applications: {str(e)}")
 
 
 async def auto_downgrade_subscriptions():

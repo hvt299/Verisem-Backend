@@ -201,8 +201,10 @@ class AnalyticsService:
         if today_rounds:
             apps = await ApplicationRepository.find_many(
                 {"_id": {"$in": [ObjectId(r["application_id"]) for r in today_rounds if ObjectId.is_valid(r.get("application_id") or "")]}},
-                projection={"cv_snapshot.display_name": 1}, limit=0, include_deleted=True)
-            names = {a["id"]: (a.get("cv_snapshot") or {}).get("display_name") for a in apps}
+                projection={"cv_snapshot.display_name": 1, "cv_snapshot.filename": 1, "cv_snapshot.candidate_info.full_name": 1},
+                limit=0, include_deleted=True)
+            from app.services.application_workflow import candidate_name
+            names = {a["id"]: candidate_name(a) for a in apps}
         today_schedule = []
         for inv in today_rounds:
             job_title = job_dict.get(inv.get("job_id"), "Vị trí tuyển dụng")

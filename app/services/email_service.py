@@ -1,3 +1,4 @@
+import base64
 import html
 import os
 import httpx
@@ -154,14 +155,12 @@ I18N_MESSAGES = {
             "subject": "Cập nhật hồ sơ ứng tuyển: {job_title}",
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Xin chào <strong>{{name}}</strong>,</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Hồ sơ ứng tuyển của bạn cho vị trí <strong style="color: {COLOR_TEXT};">{{job_title}}</strong> vừa được cập nhật trạng thái mới.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Hồ sơ ứng tuyển của bạn cho vị trí <strong style="color: {COLOR_TEXT};">{{job_title}}</strong> {{at_company}} vừa được cập nhật trạng thái mới.</p>
                 <div style="background-color: {COLOR_BACKGROUND}; border-left: 4px solid {COLOR_PRIMARY_600}; border-radius: 8px; padding: 16px 18px; margin: 20px 0;">
                     <h3 style="margin: 0 0 6px; color: {COLOR_PRIMARY_800}; font-size: 15px;">Trạng thái mới: {{status_label}}</h3>
-                    <p style="margin: 0; color: {COLOR_TEXT_MUTED};">{{message}}</p>
+                    <p style="margin: 0; color: {COLOR_TEXT_MUTED}; white-space: pre-wrap;">{{message}}</p>
                 </div>
-                <div style="text-align: center; margin: 28px 0 0;">
-                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; display: inline-block;">XEM CHI TIẾT</a>
-                </div>
+                {{button_html}}
             """
         },
         "invite_hr": {
@@ -180,7 +179,7 @@ I18N_MESSAGES = {
             "subject": "Thư mời phỏng vấn - Vị trí {job_title} tại {company_name}",
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Xin chào <strong>{{name}}</strong>,</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Cảm ơn bạn đã quan tâm và ứng tuyển vào vị trí <strong style="color: {COLOR_TEXT};">{{job_title}}</strong> tại <strong style="color: {COLOR_TEXT};">{{company_name}}</strong>. Hồ sơ của bạn rất phù hợp và chúng tôi muốn mời bạn tham gia một buổi phỏng vấn để trao đổi chi tiết hơn.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">{{intro_html}}</p>
 
                 <div style="background-color: {COLOR_BACKGROUND}; border: 1px solid {COLOR_BORDER}; border-radius: 12px; padding: 20px; margin: 24px 0;">
                     <h3 style="margin: 0 0 12px; color: {COLOR_PRIMARY_800}; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid {COLOR_BORDER}; padding-bottom: 10px;">Thông tin lịch hẹn</h3>
@@ -197,7 +196,7 @@ I18N_MESSAGES = {
 
                 {{message_html}}
 
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Vui lòng phản hồi lại email này để xác nhận khả năng tham dự của bạn.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">{{confirm_html}}</p>
                 <p style="margin: 0;">Trân trọng,<br/><strong>Bộ phận Tuyển dụng - {{company_name}}</strong></p>
             """
         },
@@ -206,9 +205,10 @@ I18N_MESSAGES = {
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Xin chào <strong>{{name}}</strong>,</p>
                 <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Nhà tuyển dụng <strong style="color: {COLOR_TEXT};">{{company_name}}</strong> đã xem hồ sơ công khai của bạn trên Verisem và mời bạn ứng tuyển vị trí <strong style="color: {COLOR_TEXT};">{{job_title}}</strong>.</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Thông tin liên hệ của bạn chỉ được chia sẻ với công ty khi bạn nộp hồ sơ.</p>
+                {{message_html}}
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Thông tin liên hệ của bạn chỉ được chia sẻ với công ty khi bạn nộp hồ sơ hoặc đồng ý cho liên hệ trong mục Lời mời.</p>
                 <div style="text-align: center; margin: 32px 0;">
-                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">XEM VIỆC LÀM</a>
+                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">XEM LỜI MỜI</a>
                 </div>
                 <p style="font-size: 13px; color: {COLOR_TEXT_SUBTLE}; margin: 0;"><em>Không muốn nhận lời mời? Tắt "Cho nhà tuyển dụng tìm thấy tôi" trong trang Hồ sơ.</em></p>
             """
@@ -254,14 +254,12 @@ I18N_MESSAGES = {
             "subject": "Application Update: {job_title}",
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Hello <strong>{{name}}</strong>,</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Your application for the <strong style="color: {COLOR_TEXT};">{{job_title}}</strong> position has a new status update.</p>
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Your application for the <strong style="color: {COLOR_TEXT};">{{job_title}}</strong> position {{at_company}} has a new status update.</p>
                 <div style="background-color: {COLOR_BACKGROUND}; border-left: 4px solid {COLOR_PRIMARY_600}; border-radius: 8px; padding: 16px 18px; margin: 20px 0;">
                     <h3 style="margin: 0 0 6px; color: {COLOR_PRIMARY_800}; font-size: 15px;">New Status: {{status_label}}</h3>
                     <p style="margin: 0; color: {COLOR_TEXT_MUTED};">{{message}}</p>
                 </div>
-                <div style="text-align: center; margin: 28px 0 0;">
-                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; display: inline-block;">VIEW DETAILS</a>
-                </div>
+                {{button_html}}
             """
         },
         "invite_hr": {
@@ -281,9 +279,10 @@ I18N_MESSAGES = {
             "content": f"""
                 <p style="font-size: 16px; margin: 0 0 16px;">Hello <strong>{{name}}</strong>,</p>
                 <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">The employer <strong style="color: {COLOR_TEXT};">{{company_name}}</strong> found your public profile on Verisem and invites you to apply for <strong style="color: {COLOR_TEXT};">{{job_title}}</strong>.</p>
-                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Your contact details are shared with the company only when you apply.</p>
+                {{message_html}}
+                <p style="margin: 0 0 16px; color: {COLOR_TEXT_MUTED};">Your contact details are shared with the company only when you apply, or when you allow it on the Invitations page.</p>
                 <div style="text-align: center; margin: 32px 0;">
-                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">VIEW THE JOB</a>
+                  <a href="{{link}}" style="background-color: {COLOR_PRIMARY_600}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 15px; display: inline-block;">VIEW THE INVITATION</a>
                 </div>
                 <p style="font-size: 13px; color: {COLOR_TEXT_SUBTLE}; margin: 0;"><em>Don't want invitations? Turn off "Let employers find me" on your Profile page.</em></p>
             """
@@ -317,7 +316,8 @@ def _url(value) -> Optional[str]:
     return _e(url)
 
 
-async def send_email_via_brevo(to_email: str, subject: str, html_content: str):
+async def send_email_via_brevo(to_email: str, subject: str, html_content: str, attachments: Optional[dict] = None):
+    """attachments: {file name: bytes}."""
     if not BREVO_API_KEY or not SENDER_EMAIL:
         logger.warning(f"Cấu hình Email (BREVO_API_KEY hoặc SENDER_EMAIL) bị thiếu. Bỏ qua gửi email cho {to_email}")
         return
@@ -334,6 +334,9 @@ async def send_email_via_brevo(to_email: str, subject: str, html_content: str):
         "subject": subject,
         "htmlContent": html_content
     }
+    if attachments:
+        payload["attachment"] = [{"name": name, "content": base64.b64encode(data).decode("ascii")}
+                                 for name, data in attachments.items()]
 
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
@@ -370,28 +373,31 @@ def send_notification_email(
     to: str,
     name: str,
     job_title: str,
+    company_name: str,
     status_label: str,
     message: str,
-    application_id: str,
+    has_account: bool = True,
     lang: str = "vi"
 ):
-    base_url = FRONTEND_URL.rstrip('/')
-    link = f"{base_url}/applicant/applications/{quote(str(application_id), safe='')}"
-
+    """The result of an application (rejected, offered) or a message from HR. A candidate whose CV
+    HR uploaded has no account, so the e-mail then has no button to the web page."""
+    link = f"{FRONTEND_URL.rstrip('/')}/applicant/my-applications"
+    label = "XEM ĐƠN CỦA TÔI" if lang == "vi" else "VIEW MY APPLICATIONS"
+    button = (f'<div style="text-align: center; margin: 28px 0 0;"><a href="{_e(link)}" style="background-color: {COLOR_PRIMARY_600}; '
+              f'color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 12px; font-weight: 700; '
+              f'font-size: 14px; display: inline-block;">{label}</a></div>') if has_account else ""
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["notification"]
     subject = template["subject"].format(job_title=job_title)
 
     inner_html = template["content"].format(
         name=_e(name),
         job_title=_e(job_title),
+        at_company=f"{'tại' if lang == 'vi' else 'at'} <strong>{_e(company_name)}</strong>",
         status_label=_e(status_label),
         message=_e(message),
-        link=_e(link)
+        button_html=button
     )
-
-    html_content = get_base_html(inner_html)
-
-    background_tasks.add_task(send_email_via_brevo, to, subject, html_content)
+    background_tasks.add_task(send_email_via_brevo, to, subject, get_base_html(inner_html))
 
 def send_hr_invite_email(
     background_tasks: BackgroundTasks,
@@ -427,8 +433,13 @@ def send_interview_email(
     location: str,
     meeting_link: Optional[str] = None,
     custom_message: Optional[str] = None,
+    has_account: bool = False,
+    calendar: Optional[bytes] = None,
+    cancelled: bool = False,
     lang: str = "vi"
 ):
+    """has_account: the candidate can confirm or ask for another time on the web page.
+    calendar: the .ics file of the round, attached to the e-mail."""
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["interview_invite"]
     subject = template["subject"].format(job_title=job_title, company_name=company_name)
 
@@ -440,6 +451,21 @@ def send_interview_email(
     meeting_link_html = f'<tr><td style="padding-bottom: 10px;">{lucide_icon("link", size=15, color=COLOR_PRIMARY_600)} <strong>Link tham gia:</strong> {link_value}</td></tr>' if meeting_link else ""
     message_html = f'<div style="background-color: {COLOR_WARNING_50}; padding: 16px 18px; border-left: 4px solid {COLOR_WARNING_500}; border-radius: 8px; margin: 0 0 20px;"><strong style="color: {COLOR_TEXT};">Ghi chú từ Nhân sự:</strong><br/><span style="color: {COLOR_TEXT_MUTED}; white-space: pre-wrap;">{_e(custom_message)}</span></div>' if custom_message else ""
 
+    page = f"{FRONTEND_URL.rstrip('/')}/applicant/my-applications"
+    position = (f'vị trí <strong style="color: {COLOR_TEXT};">{_e(job_title)}</strong> '
+                f'tại <strong style="color: {COLOR_TEXT};">{_e(company_name)}</strong>')
+    intro_html = (f"Buổi phỏng vấn dưới đây cho {position} đã bị hủy." if cancelled else
+                  f"Cảm ơn bạn đã quan tâm và ứng tuyển vào {position}. Hồ sơ của bạn rất phù hợp và chúng tôi muốn "
+                  "mời bạn tham gia một buổi phỏng vấn để trao đổi chi tiết hơn.")
+    if cancelled:
+        subject = f"Hủy lịch phỏng vấn - Vị trí {job_title} tại {company_name}"
+        confirm_html = "Bạn không cần tham dự buổi hẹn trên."
+    elif has_account:
+        confirm_html = (f'Vui lòng <a href="{_e(page)}" style="color: {COLOR_PRIMARY_600};">xác nhận tham dự hoặc xin đổi lịch</a> '
+                        "trong mục Đơn ứng tuyển trên Verisem.")
+    else:
+        confirm_html = "Vui lòng liên hệ bộ phận tuyển dụng để xác nhận khả năng tham dự của bạn."
+
     inner_html = template["content"].format(
         name=_e(name),
         job_title=_e(job_title),
@@ -447,11 +473,14 @@ def send_interview_email(
         interview_time=_e(interview_time),
         location=_e(location),
         meeting_link_html=meeting_link_html,
-        message_html=message_html
+        message_html=message_html,
+        confirm_html=confirm_html,
+        intro_html=intro_html
     )
 
     html_content = get_base_html(inner_html)
-    background_tasks.add_task(send_email_via_brevo, to, subject, html_content)
+    attachments = {"phong-van.ics": calendar} if calendar else None
+    background_tasks.add_task(send_email_via_brevo, to, subject, html_content, attachments)
 
 def send_job_invitation_email(
     background_tasks: BackgroundTasks,
@@ -459,15 +488,18 @@ def send_job_invitation_email(
     name: str,
     job_title: str,
     company_name: str,
-    job_id: str,
+    custom_message: Optional[str] = None,
     lang: str = "vi"
 ):
     """Talent discovery (P3 group 3): an employer invites a searchable applicant to apply."""
-    link = f"{FRONTEND_URL.rstrip('/')}/jobs/{quote(str(job_id), safe='')}"
+    link = f"{FRONTEND_URL.rstrip('/')}/applicant/invitations"
+    message_html = (f'<div style="background-color: {COLOR_BACKGROUND}; border-left: 4px solid {COLOR_PRIMARY_600}; '
+                    f'padding: 16px 18px; margin: 0 0 16px; white-space: pre-wrap;">{_e(custom_message)}</div>') if custom_message else ""
     template = I18N_MESSAGES.get(lang, I18N_MESSAGES["vi"])["job_invite"]
     subject = template["subject"].format(job_title=job_title, company_name=company_name)
     inner_html = template["content"].format(
-        name=_e(name), job_title=_e(job_title), company_name=_e(company_name), link=_e(link)
+        name=_e(name), job_title=_e(job_title), company_name=_e(company_name), link=_e(link),
+        message_html=message_html
     )
     background_tasks.add_task(send_email_via_brevo, to, subject, get_base_html(inner_html))
 

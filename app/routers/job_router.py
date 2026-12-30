@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi.concurrency import run_in_threadpool
 
-from app.core.security import ensure_job_manager, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter, get_job_scope_filter
+from app.core.security import ensure_job_manager, get_current_user_optional, CurrentUser, require_hr, require_hr_or_admin, get_scope_filter, get_job_scope_filter
 from app.middleware.subscription import get_company_plan_features, require_tier
 from app.database.config import Collections, db_instance
 from app.schemas.job_schema import JobCreateEnterprise, JobResponse, HRJobResponse
@@ -17,12 +17,15 @@ from app.repositories.user_repository import UserRepository
 from app.services.industry_codes import ensure_valid_industries
 from app.services.rescore_service import enqueue_rescore, rescore_job_applications
 from app.services.vector_engine import compress_jd_data, get_embedding, get_top_contributing_sentences
-from app.services import candidate_export
+from app.services import application_messages, candidate_export, cv_files, response_time
+from app.services.application_workflow import candidate_name
+from app.services.notify import notify
 from app.services.audit_service import log_action
 from app.services.analytics_service import AnalyticsService
 from app.middleware.rate_limit import limiter, user_key, company_key
 from app.core.html_sanitizer import sanitize_rich_html
 from fastapi import Request, Response
+from fastapi.responses import FileResponse
 from app.core.security import ensure_job_manager, require_qstash_signature
 from pydantic import BaseModel
 
@@ -67,6 +70,9 @@ async def _active_job_limit_error(company_id: str) -> Optional[str]:
     return None
 
 
+# Both spellings: without the bare path FastAPI answers "/jobs" with a redirect to its own host, and
+# the browser drops the login cookie when the web app is on another domain.
+@router.post("", include_in_schema=False)
 @router.post("/")
 @limiter.limit("30/minute", key_func=user_key)
 async def create_job(request: Request, response: Response, job: JobCreateEnterprise, current_user: CurrentUser = Depends(require_hr)):
@@ -120,7 +126,7 @@ async def create_job(request: Request, response: Response, job: JobCreateEnterpr
     })
     
     job_id = await JobRepository.create(job_dict)
-    return {"message": "Tạo chiến dịch thành công", "job_id": job_id}
+    return {"message": "Tạo chiến dịch thành công", "job_id": job_id, "semantic_ready": bool(jd_vector)}
 
 @router.get("/quota/active")
 async def get_active_job_quota(current_user: CurrentUser = Depends(require_hr)):
@@ -131,6 +137,7 @@ async def get_active_job_quota(current_user: CurrentUser = Depends(require_hr)):
     return {"active_jobs": active, "max_active_jobs": features.get("max_active_jobs", 3)}
 
 
+@router.get("", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)], include_in_schema=False)
 @router.get("/", response_model=List[HRJobResponse], dependencies=[Depends(require_hr_or_admin)])
 async def get_my_jobs(scope_filter: dict = Depends(get_job_scope_filter)):
     # Plain queries instead of $lookup/let: same result, and testable on mongomock.
@@ -147,8 +154,15 @@ async def get_my_jobs(scope_filter: dict = Depends(get_job_scope_filter)):
         {"$match": {"job_id": {"$in": [job["id"] for job in jobs]}}},
         {"$group": {"_id": "$job_id", "n": {"$sum": 1}}},
     ])} if jobs else {}
+    waiting: dict = {}
+    for app in await ApplicationRepository.find_many(
+            {"job_id": {"$in": [job["id"] for job in jobs]}, "status": {"$in": list(response_time.WAITING_STATUSES)}},
+            projection={"job_id": 1, "status": 1, "applied_at": 1, "status_history.changed_at": 1}, limit=0) if jobs else []:
+        if (response_time.waiting_days(app) or 0) >= response_time.WAITING_DAYS:
+            waiting[app["job_id"]] = waiting.get(app["job_id"], 0) + 1
     for job in jobs:
         job["num_applications"] = counts.get(job["id"], 0)
+        job["waiting_applications"] = waiting.get(job["id"], 0)
     return jobs
 
 @router.get("/{job_id}", response_model=HRJobResponse, dependencies=[Depends(require_hr_or_admin)])
@@ -430,8 +444,22 @@ async def get_job_ranking(job_id: str,
     
     applications = await ApplicationRepository.aggregate_applications(pipeline)
     
+    # The semantic part needs a vector of the job and of the CV. Both stay empty when the embedding
+    # service was off, and the score is then too low without any sign of it.
+    cv_ids = [ObjectId(c) for c in {(a.get("cv_snapshot") or {}).get("cv_document_id") for a in applications} if ObjectId.is_valid(c or "")]
+    from app.repositories.cv_repository import CVRepository
+    no_vector = {c["id"] for c in await CVRepository.find_many(
+        {"_id": {"$in": cv_ids}, "cv_vector_ref": {"$in": [None, []]}, "erased_at": None},
+        projection={"_id": 1}, limit=0, include_deleted=True)} if cv_ids else set()
+    job_has_vector = bool(job.get("jd_vector_ref"))
+
     leaderboard = []
     for app in applications:
+        app.update(application_messages.summary(app, application_messages.HR))
+        app.pop("messages", None)
+        app["candidate_name"] = candidate_name(app)
+        app["waiting_days"] = response_time.waiting_days(app)
+        app["semantic_missing"] = not job_has_vector or (app.get("cv_snapshot") or {}).get("cv_document_id") in no_vector
         app["id"] = app.get("id") or str(app.pop("_id", ""))
         
         cv_snap = app.get("cv_snapshot", {})
@@ -445,6 +473,7 @@ async def get_job_ranking(job_id: str,
     job["num_applications"] = total  # the stored counter is never updated (live_job_counts)
 
     job["id"] = job.get("id") or str(job.pop("_id", ""))
+    job["semantic_ready"] = job_has_vector
     
     return {
         "job_info": job,
@@ -478,13 +507,7 @@ async def export_job_analytics(
         {"$match": match_stage},
         {"$sort": RANKING_SORT},
     ])
-    from app.repositories.interview_repository import InterviewRepository
-    rounds: dict = {}
-    for r in await InterviewRepository.find_many({"job_id": job_id, "company_id": job.get("company_id")},
-                                                 sort=[("scheduled_time", 1)], limit=0):
-        rounds.setdefault(r.get("application_id"), []).append(r)
-
-    ranked, others = candidate_export.build_rows(applications, rounds)
+    ranked, others = candidate_export.build_rows(applications, await _rounds_by_application(job))
     if kind == "xlsx":
         content = await run_in_threadpool(candidate_export.to_xlsx, job, ranked, others)
         media_type = candidate_export.XLSX_MEDIA_TYPE
@@ -500,6 +523,65 @@ async def export_job_analytics(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="verisem_job_{job_id}_ranking.{kind}"'},
     )
+
+class CVDownloadRequest(BaseModel):
+    application_ids: Optional[List[str]] = None  # empty: every candidate of the job
+    statuses: Optional[List[str]] = None
+
+
+@router.post("/{job_id}/cvs/download", dependencies=[Depends(require_tier("can_export_analytics"))])
+@limiter.limit("10/hour", key_func=user_key)
+async def download_job_cvs(
+    request: Request,
+    job_id: str,
+    payload: CVDownloadRequest,
+    background_tasks: BackgroundTasks,
+    current_user: CurrentUser = Depends(require_hr),
+    scope_filter: dict = Depends(get_scope_filter)
+):
+    """The CV files of a job in one .zip, with the Excel list. A file starts with the rank the
+    candidate has in that list. Same plan feature and audit log as the export."""
+    job = await JobRepository.get_by_id(job_id, extra_query=scope_filter)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy chiến dịch tuyển dụng")
+    await ensure_job_manager(job_id, current_user)
+
+    applications = await ApplicationRepository.aggregate_applications([
+        {"$match": {"job_id": job_id, **(scope_filter or {})}}, {"$sort": RANKING_SORT}])
+    wanted, ranked_apps, rank = set(payload.application_ids or []), [], 0
+    for app in applications:
+        app["id"] = app.get("id") or str(app.pop("_id", ""))
+        counted = app.get("status") not in candidate_export.UNRANKED
+        rank += counted
+        if (not wanted or app["id"] in wanted) and (not payload.statuses or app.get("status") in payload.statuses):
+            ranked_apps.append((rank if counted else None, app))
+    if not ranked_apps:
+        raise HTTPException(status_code=404, detail="Không có hồ sơ nào phù hợp để tải")
+    if len(ranked_apps) > cv_files.MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Có {len(ranked_apps)} CV, mỗi lần tải tối đa {cv_files.MAX_FILES}. "
+                                                    "Hãy lọc theo trạng thái hoặc chọn từng ứng viên.")
+    ranked, others = candidate_export.build_rows(applications, await _rounds_by_application(job))
+    sheet = await run_in_threadpool(candidate_export.to_xlsx, job, ranked, others)
+    path, failed = await cv_files.build_zip(ranked_apps, {"Danh_sach_ung_vien.xlsx": sheet})
+    if failed == len(ranked_apps):
+        cv_files.remove(path)
+        raise HTTPException(status_code=502, detail="Không tải được CV nào lúc này. Vui lòng thử lại sau.")
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.CANDIDATES_EXPORTED,
+        target_type="job", target_id=job_id, note=f"Tải {len(ranked_apps) - failed} file CV (zip)")
+    background_tasks.add_task(cv_files.remove, path)
+    return FileResponse(path, media_type="application/zip", filename=f"verisem_job_{job_id}_cv.zip",
+                        headers={"X-Failed-Files": str(failed)}, background=background_tasks)
+
+
+async def _rounds_by_application(job: dict) -> dict:
+    from app.repositories.interview_repository import InterviewRepository
+    rounds: dict = {}
+    for r in await InterviewRepository.find_many({"job_id": job["id"], "company_id": job.get("company_id")},
+                                                 sort=[("scheduled_time", 1)], limit=0):
+        rounds.setdefault(r.get("application_id"), []).append(r)
+    return rounds
+
 
 @router.get("/dashboard/metrics")
 async def get_dashboard_metrics(
@@ -637,14 +719,19 @@ async def live_job_counts(job: dict) -> None:
 
 
 @router.get("/public/{job_id}", response_model=JobResponse)
-async def get_public_job_detail(job_id: str, request: Request):
+async def get_public_job_detail(job_id: str, request: Request,
+                                current_user: Optional[CurrentUser] = Depends(get_current_user_optional)):
     try:
         obj_id = ObjectId(job_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Định dạng ID không hợp lệ")
 
     # Plain queries instead of $lookup/let: same result, and testable on mongomock.
-    job = await JobRepository.find_one({"_id": obj_id, "status": JobStatus.OPEN.value})
+    job = await JobRepository.find_one({"_id": obj_id})
+    # A closed job stays readable for the people who applied to it or were invited: the link from
+    # "Đơn ứng tuyển" used to lead to a 404.
+    if job and job.get("status") != JobStatus.OPEN.value and not await _knows_job(job_id, current_user):
+        job = None
     company = await CompanyRepository.find_one(
         {"_id": ObjectId(job["company_id"]), "status": CompanyStatus.VERIFIED.value}
     ) if job and ObjectId.is_valid(job.get("company_id") or "") else None
@@ -652,13 +739,22 @@ async def get_public_job_detail(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Không tìm thấy việc làm hoặc chiến dịch đã đóng")
 
     from app.services.view_counter import should_count
-    if should_count(request, "job", job["id"], job.get("company_id")):
+    if job.get("status") == JobStatus.OPEN.value and should_count(request, "job", job["id"], job.get("company_id")):
         await JobRepository.update_custom({"_id": obj_id}, {"$inc": {"view_count": 1}})
         job["view_count"] = job.get("view_count", 0) + 1
     await live_job_counts(job)
 
     job["company_name"] = company.get("name") or "Công ty Ẩn danh"
+    job["company_response"] = await response_time.company_response(job["company_id"])
     return job
+
+
+async def _knows_job(job_id: str, user: Optional[CurrentUser]) -> bool:
+    if not user or user.role != UserRole.APPLICANT:
+        return False
+    from app.repositories.user_interactions_repository import TalentPoolRepository
+    return bool(await ApplicationRepository.find_one({"job_id": job_id, "applicant_user_id": user.id})
+                or await TalentPoolRepository.find_one({"applicant_user_id": user.id, "invitations.job_id": job_id}))
 
 @router.post("/{job_id}/rescore", dependencies=[Depends(require_hr)])
 @limiter.limit("5/hour", key_func=company_key)
@@ -749,6 +845,9 @@ async def assign_job(
             detail="Không thể cập nhật phân công chiến dịch"
         )
 
+    added = [uid for uid in hr_user_ids if uid not in (job.get("assigned_hr_ids") or [])]
+    await notify(added, "Bạn được giao một tin tuyển dụng", f"Bạn phụ trách tin '{job.get('title')}'.", f"/hr/jobs/{job_id}",
+                 sender_id=current_user.id, sender="hr_user", entity={"type": "job", "id": job_id})
     return {
         "status": "success",
         "message": "Đã cập nhật phân công thành công"

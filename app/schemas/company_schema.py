@@ -95,6 +95,7 @@ class CompanyResponse(CompanyCreate):
     
     avg_rating: float = Field(default=0.0)
     review_count: int = Field(default=0)
+    company_response: Optional[dict] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

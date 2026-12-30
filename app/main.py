@@ -81,6 +81,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Failed-Files"],  # read by the web app after a download
 )
 
 app.include_router(auth_router.router)

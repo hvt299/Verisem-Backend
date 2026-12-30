@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from app.core.security import CurrentUser, require_hr, encode_token, TOKEN_INVITE
 from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
 from app.services.audit_service import log_action
+from app.services.notify import notify_admins
 from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
@@ -232,7 +233,12 @@ async def update_company_settings(
     if tax_code_changed or license_changed or name_changed:
         update_data["status"] = CompanyStatus.PENDING_VERIFICATION.value
         
+        update_data["rejection_reason"] = None  # it was about the documents just replaced
+
     await CompanyRepository.update(current_user.company_id, update_data)
+    if tax_code_changed or license_changed or name_changed:
+        await notify_admins("Công ty chờ duyệt", f"{update_data.get('name') or current_company.get('name')} gửi lại hồ sơ pháp lý.",
+                            "/admin/companies", entity={"type": "company", "id": current_user.company_id})
     return {
         "status": "success",
         "message": "Đã cập nhật thông tin công ty",
@@ -291,6 +297,30 @@ async def invite_hr_member(
     )
     
     return {"status": "success", "message": f"Đã gửi thư mời thành công đến {safe_email}"}
+
+@router.get("/export/candidates", dependencies=[Depends(require_tier("can_export_analytics"))])
+async def export_company_candidates(current_user: CurrentUser = Depends(require_hr)):
+    """Every application of the company in one Excel file: the Owner can take the data along."""
+    from fastapi.concurrency import run_in_threadpool
+    from app.repositories.application_repository import ApplicationRepository
+    from app.repositories.interview_repository import InterviewRepository
+    from app.repositories.job_repository import JobRepository
+    from app.services import candidate_export
+    _owner_only(current_user, "xuất dữ liệu toàn công ty")
+    scope = {"company_id": current_user.company_id}
+    applications = await ApplicationRepository.aggregate_applications(
+        [{"$match": dict(scope)}, {"$sort": {"job_id": 1, "ai_score.total_score": -1, "_id": 1}}])
+    jobs = {j["id"]: j for j in await JobRepository.find_many(dict(scope), projection={"title": 1}, limit=0, include_deleted=True)}
+    rounds: dict = {}
+    for r in await InterviewRepository.find_many(dict(scope), sort=[("scheduled_time", 1)], limit=0):
+        rounds.setdefault(r.get("application_id"), []).append(r)
+    company = await CompanyRepository.get_by_id(current_user.company_id) or {}
+    content = await run_in_threadpool(candidate_export.company_xlsx, company.get("name") or "Công ty", jobs, applications, rounds)
+    await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.CANDIDATES_EXPORTED,
+                     target_type="company", target_id=current_user.company_id,
+                     note=f"Xuất toàn bộ {len(applications)} hồ sơ ứng tuyển của công ty")
+    return Response(content=content, media_type=candidate_export.XLSX_MEDIA_TYPE,
+                    headers={"Content-Disposition": 'attachment; filename="verisem_tat_ca_ung_vien.xlsx"'})
 
 @router.get("/{company_id}/analytics")
 async def get_company_analytics(company_id: str, days: int = 30, current_user: CurrentUser = Depends(require_hr)):
@@ -435,6 +465,8 @@ async def get_public_company_detail(company_id: str, request: Request,
     
     if "current_plan_id" in company and company["current_plan_id"] is not None:
         company["current_plan_id"] = str(company["current_plan_id"])
+    from app.services.response_time import company_response
+    company["company_response"] = await company_response(company["id"])
     
     return company
 

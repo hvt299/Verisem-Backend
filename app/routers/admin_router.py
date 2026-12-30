@@ -278,6 +278,11 @@ async def delete_subscription_plan(plan_id: str, current_admin: CurrentUser = De
         raise HTTPException(status_code=404, detail="Gói cước không tồn tại")
     return {"status": "success", "message": "Đã xóa gói cước"}
 
+@router.get("/orders", dependencies=[Depends(require_admin)])
+async def list_orders(status: Optional[str] = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+    """Every payment order, and the money received (paid orders only) in total and this month."""
+    return await AdminService.list_orders(status, page, page_size)
+
 # ==========================================
 # SYSTEM SETTINGS & MASTER DATA
 # ==========================================

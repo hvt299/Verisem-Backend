@@ -51,6 +51,16 @@ async def get_transactions(current_user: CurrentUser = Depends(get_current_user)
     for tx in transactions:
         tx["id"] = tx.get("id") or str(tx.pop("_id", ""))
         tx["created_at"] = as_aware(tx.get("created_at"))
+    if owner_type == OWNER_COMPANY:  # who used the company's credits
+        from bson import ObjectId
+        from app.repositories.user_repository import UserRepository
+        ids = {tx.get("actor_id") or tx.get("user_id") for tx in transactions}
+        ids = [ObjectId(i) for i in ids if ObjectId.is_valid(i or "")]
+        names = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
+            {"_id": {"$in": ids}, "company_id": owner_id}, projection={"full_name": 1, "email": 1}, limit=0,
+            include_deleted=True)} if ids else {}
+        for tx in transactions:
+            tx["actor_name"] = names.get(tx.get("actor_id") or tx.get("user_id"))
 
     return {"status": "success", "data": transactions}
 

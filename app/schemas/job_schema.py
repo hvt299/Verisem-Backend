@@ -118,6 +118,7 @@ class JobResponse(JobCreateEnterprise):
     department_id: Optional[str] = Field(default=None, exclude=True)  # internal: not on public pages
     company_name: Optional[str] = Field(default="Công ty Ẩn danh")
     company_logo: Optional[str] = None
+    company_response: Optional[dict] = Field(default=None, description="Tốc độ phản hồi của công ty; None khi chưa đủ dữ liệu")
     status: JobStatus
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -144,3 +145,5 @@ class HRJobResponse(JobResponse):
     created_by_user_id: Optional[str] = None
     department_id: Optional[str] = None
     is_suspended: Optional[bool] = False  # locked by an administrator: HR cannot reopen it
+    suspend_reason: Optional[str] = None
+    waiting_applications: Optional[int] = Field(default=0, description="Đơn chờ phản hồi từ 7 ngày")

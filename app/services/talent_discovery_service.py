@@ -118,11 +118,13 @@ async def with_status(results: list, company_id: str, job_id: str) -> list:
     out = []
     for r in results:
         b = saved.get(r["applicant_user_id"]) or {}
+        invitation = next((i for i in b.get("invitations") or [] if i.get("job_id") == job_id), None)
         out.append({**r,
                     "has_pro_badge": r["applicant_user_id"] in badges,
                     "already_applied": r["applicant_user_id"] in applied,
                     "is_saved": bool(b),
-                    "invited": any(i.get("job_id") == job_id for i in b.get("invitations") or [])})
+                    "invited": bool(invitation),
+                    "invitation_response": ((invitation or {}).get("response") or {}).get("status")})
     return out
 
 

@@ -1,21 +1,20 @@
 import logging
 from fastapi.concurrency import run_in_threadpool
 
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Body, Request, Response, BackgroundTasks
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Body, Request, Response, BackgroundTasks
 from bson import ObjectId
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field
 from typing import Optional
 
 from app.database.config import Collections
-from app.schemas.application_schema import ApplicationUpdate
-from app.schemas.common_schema import UserRole, ApplicationStatus, ApplicationSource, NotificationType, NotificationReadStatus, AuditAction, NotificationActorType, NotificationActionType
+from app.schemas.application_schema import ApplicationUpdate, BulkStatusUpdate, MessageCreate, OfferDetail
+from app.schemas.common_schema import UserRole, ApplicationStatus, ApplicationSource, NotificationType, AuditAction, NotificationActorType, NotificationActionType
 from app.schemas.user_interaction_schema import TalentPoolCreate
 from app.repositories.job_repository import JobRepository
 from app.repositories.company_repository import CompanyRepository
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.cv_repository import CVRepository
-from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_interactions_repository import TalentPoolRepository
 from app.repositories.applicant_profile_repository import ApplicantProfileRepository
 from app.repositories.cover_letter_repository import CoverLetterRepository
@@ -29,9 +28,10 @@ from app.core.errors import INTERNAL_ERROR_DETAIL
 from app.middleware.rate_limit import limiter, user_key
 from app.middleware.subscription import get_action_cost, require_tier, require_credits, require_credits_unless, charge_company_credits, refund_company_credits, refund_charged_credits
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary
-from app.services.email_service import send_interview_email
+from app.services.email_service import send_interview_email, send_notification_email
 from app.services.llm_service import generate_interview_questions
-from app.services import talent_pool_service, application_workflow
+from app.services import application_messages, application_workflow, calendar_file, cv_files, talent_pool_service
+from app.services.notify import job_hr_ids, notify
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ def get_notification_content(status: str, job_title: str):
         ApplicationStatus.NEW.value: ("Hồ sơ đã được tiếp nhận", f"Hồ sơ của bạn cho vị trí '{job_title}' đã được tiếp nhận và đang chờ xem xét.", NotificationType.INFO.value),
         ApplicationStatus.REVIEWING.value: ("Hồ sơ đang được xem xét", f"Hồ sơ của bạn cho vị trí '{job_title}' đang được HR xem xét kỹ lưỡng.", NotificationType.INFO.value),
         ApplicationStatus.INTERVIEW.value: ("Mời phỏng vấn", f"Chúc mừng! Bạn đã được mời phỏng vấn cho vị trí '{job_title}'. HR sẽ liên hệ với bạn sớm.", NotificationType.SUCCESS.value),
-        ApplicationStatus.OFFERED.value: ("Đề nghị nhận việc", f"Chúc mừng! Nhà tuyển dụng muốn mời bạn nhận việc ở vị trí '{job_title}'. HR sẽ liên hệ với bạn để trao đổi chi tiết.", NotificationType.SUCCESS.value),
+        ApplicationStatus.OFFERED.value: ("Đề nghị nhận việc", f"Chúc mừng! Nhà tuyển dụng muốn mời bạn nhận việc ở vị trí '{job_title}'. Hãy xem chi tiết và trả lời trong mục Đơn ứng tuyển.", NotificationType.SUCCESS.value),
         ApplicationStatus.HIRED.value: ("Chúc mừng - Trúng tuyển!", f"Chúc mừng bạn đã trúng tuyển vị trí '{job_title}'! Chào mừng bạn đến với đội ngũ của chúng tôi.", NotificationType.SUCCESS.value),
         ApplicationStatus.REJECTED.value: ("Thông báo kết quả", f"Cảm ơn bạn đã quan tâm đến vị trí '{job_title}'. Rất tiếc lần này chúng tôi không thể tiếp tục với hồ sơ của bạn.", NotificationType.ERROR.value),
     }
@@ -82,6 +82,7 @@ async def upload_cv_to_pool(
     request: Request,
     response: Response,
     file: UploadFile = File(..., description="File CV định dạng PDF hoặc DOCX"),
+    consent_confirmed: bool = Form(False, description="HR xác nhận ứng viên đã đồng ý cho công ty xử lý CV"),
     _quota: None = Depends(monthly_parse_quota),
     current_user: CurrentUser = Depends(require_credits(action_type="HR_PARSE_CV"))
 ):
@@ -136,6 +137,9 @@ async def upload_cv_to_pool(
         },
         "extracted_skills": cv_data.get("skills", []),
         "uploaded_by_user_id": current_user.id,
+        # The candidate is not here to consent: HR confirms they asked (Law 91/2025/QH15).
+        "candidate_consent": {"confirmed": consent_confirmed, "by_user_id": current_user.id,
+                              "at": datetime.now(timezone.utc)},
         "company_id": current_user.company_id,
         "created_at": datetime.now(timezone.utc)
     }
@@ -377,128 +381,279 @@ async def _map_batch(cv_ids, job_id, jd_data, current_user, scopes, progress):
             logger.exception("map-batch failed for CV %s", cv_id)
             errors.append(f"Lỗi hệ thống khi xử lý CV ID {cv_id}")
 
+def _offer_record(offer: OfferDetail, user_id: str) -> dict:
+    now = datetime.now(timezone.utc)
+    respond_by = application_workflow.as_utc(offer.respond_by) if offer.respond_by else None
+    if respond_by and respond_by <= now:
+        raise HTTPException(status_code=400, detail="Hạn trả lời đề nghị phải ở tương lai")
+    return {**offer.model_dump(), "respond_by": respond_by,
+            "start_date": application_workflow.as_utc(offer.start_date) if offer.start_date else None,
+            "sent_at": now, "sent_by_user_id": user_id, "response": None, "response_note": None, "responded_at": None}
+
+
+def _candidate_email(app: dict) -> Optional[str]:
+    return ((app.get("cv_snapshot") or {}).get("candidate_info") or {}).get("email")
+
+
+async def _change_application(current_app: dict, update_data: ApplicationUpdate, current_user: CurrentUser,
+                              background_tasks: BackgroundTasks) -> Optional[str]:
+    """Status change and/or note on one application the caller may manage: writes it, tells the
+    candidate, logs it. Returns the id of the interview round it created."""
+    app_id = current_app["id"]
+    old_status = current_app.get("status")
+    new_status = update_data.status.value if update_data.status is not None else old_status
+    status_changed = new_status != old_status
+    now = datetime.now(timezone.utc)
+    set_data, push, round_id = {}, {}, None
+
+    if status_changed:
+        # P3 group 3, workflow step 1: only valid transitions (409), a reason to reject,
+        # no "hired" while a round is still ahead.
+        reason = (update_data.rejection_reason or "").strip() or None
+        await application_workflow.check_transition(current_app, new_status, current_user, reason)
+        if new_status == ApplicationStatus.OFFERED.value and update_data.offer:
+            set_data["offer_detail"] = _offer_record(update_data.offer, current_user.id)
+        set_data["status"] = new_status
+        push["status_history"] = {"from_status": old_status, "to_status": new_status,
+                                  "changed_by_user_id": current_user.id, "changed_at": now, "reason": reason}
+        if new_status == ApplicationStatus.REJECTED.value:
+            set_data["rejection_reason"] = reason
+
+        # Workflow step 2: the schedule is a round of the `interviews` collection.
+        if new_status == ApplicationStatus.INTERVIEW.value and update_data.interview_schedule:
+            round_id = await application_workflow.create_round(current_app, update_data.interview_schedule, current_user)
+
+    if update_data.note_to_add:
+        push["notes"] = update_data.note_to_add
+    if not set_data and not push:
+        return None
+
+    # A note-only update has an empty $set: keep it and stamp updated_at (COR-05)
+    set_data["updated_at"] = now
+    query = {"_id": ObjectId(app_id)}
+    if status_changed:
+        query["status"] = old_status  # two HR at the same time: the second one gets a 409
+    changed = await ApplicationRepository.update_by_query(query, {"$set": set_data, **({"$push": push} if push else {})})
+    if not changed:
+        if round_id:
+            from app.repositories.interview_repository import InterviewRepository
+            await InterviewRepository.update(round_id, {"status": "cancelled", "cancel_reason": "Hồ sơ đã đổi trạng thái"})
+        raise HTTPException(status_code=409, detail="Hồ sơ vừa được người khác cập nhật. Hãy tải lại trang.")
+
+    if status_changed:
+        if new_status == ApplicationStatus.REJECTED.value:
+            await application_workflow.cancel_open_rounds(app_id, "rejected", current_app, current_user.id)
+        await _tell_candidate(current_app, new_status, update_data, current_user, background_tasks, round_id)
+
+    await log_action(
+        actor_id=current_user.id, actor_role=current_user.role,
+        action=AuditAction.APPLICATION_STATUS_CHANGED if status_changed else AuditAction.APPLICATION_NOTE_ADDED,
+        target_type="application", target_id=app_id,
+        note=f"Đổi trạng thái ứng viên: {old_status} -> {new_status}" if status_changed else "Thêm ghi chú cho ứng viên",
+        before_state={"status": old_status}, after_state={"status": new_status})
+    return round_id
+
+
+async def _tell_candidate(app: dict, status: str, update: ApplicationUpdate, user: CurrentUser,
+                          background_tasks: BackgroundTasks, round_id: Optional[str]) -> None:
+    job = await JobRepository.get_by_id(app["job_id"], include_deleted=True) or {}
+    job_title = job.get("title") or "Vị trí tuyển dụng"
+    applicant_id = app.get("applicant_user_id")
+    title, text, kind = get_notification_content(status, job_title)
+    custom = (update.candidate_message or "").strip()
+
+    # HR's own words also open the conversation, so that the applicant can answer them.
+    if custom and applicant_id:
+        try:
+            await application_messages.add(app, application_messages.HR, user.id, custom)
+        except HTTPException:
+            pass  # the thread is full: the notification and the e-mail still carry the message
+
+    email = _candidate_email(app)
+    if update.send_email and email:
+        company = await CompanyRepository.get_by_id(app["company_id"]) or {}
+        company_name = company.get("name") or "Công ty của chúng tôi"
+        name = application_workflow.candidate_name(app)
+        if round_id:
+            from app.repositories.interview_repository import InterviewRepository
+            schedule = update.interview_schedule
+            round_doc = await InterviewRepository.get_by_id(round_id)
+            send_interview_email(
+                background_tasks=background_tasks, to=email, name=name, job_title=job_title, company_name=company_name,
+                interview_time=application_workflow.format_vn(application_workflow.as_utc(schedule.scheduled_time)),
+                location=schedule.location or "Online", meeting_link=schedule.meeting_link,
+                custom_message=schedule.message, has_account=bool(applicant_id),
+                calendar=calendar_file.interview_ics(round_doc, job_title, company_name))
+        elif status in (ApplicationStatus.REJECTED.value, ApplicationStatus.OFFERED.value, ApplicationStatus.HIRED.value):
+            send_notification_email(
+                background_tasks, to=email, name=name, job_title=job_title, company_name=company_name,
+                status_label=application_workflow.STATUS_LABELS[status], message=custom or text,
+                has_account=bool(applicant_id))
+
+    if applicant_id:
+        await notify([applicant_id], title, f"{text} Lời nhắn: {custom}" if custom else text, "/applicant/my-applications",
+                     to=NotificationActorType.APPLICANT.value, kind=kind,
+                     action_type=NotificationActionType.APPLICATION_UPDATED.value,
+                     sender_id=user.id, sender=NotificationActorType.HR_USER.value,
+                     entity={"type": "application", "id": app["id"]}, payload={"job_title": job_title, "status": status})
+
+
+async def _managed_application(app_id: str, current_user: CurrentUser) -> dict:
+    """An application of the company, in a job the caller manages."""
+    app = await ApplicationRepository.get_by_id(app_id, {"company_id": current_user.company_id})
+    if not app:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
+    await ensure_job_manager(app.get("job_id"), current_user)
+    return app
+
+
 @router.patch("/applications/{app_id}")
 async def update_application_status(
     app_id: str, 
     background_tasks: BackgroundTasks,
     update_data: ApplicationUpdate = Body(...),
     current_user: CurrentUser = Depends(require_hr),
-    scope_filter: dict = Depends(get_scope_filter)
 ):
+    current_app = await _managed_application(app_id, current_user)
+    status_same = update_data.status is None or update_data.status.value == current_app.get("status")
+    if status_same and not update_data.note_to_add:
+        return {"message": "Không có dữ liệu mới nào để cập nhật"}
     try:
-        filter_query = {"_id": ObjectId(app_id), **scope_filter}
-        current_app = await ApplicationRepository.find_one(filter_query)
-        if not current_app:
-            raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng tuyển này")
-            
-        await ensure_job_manager(current_app.get("job_id"), current_user)
-
-        update_query = {"$set": {}, "$push": {}}
-        round_id = None
-
-        if update_data.status is not None and update_data.status.value != current_app.get("status"):
-            # P3 group 3, workflow step 1: only valid transitions (409), a reason to reject,
-            # no "hired" while a round is still ahead.
-            reason = (update_data.rejection_reason or "").strip() or None
-            await application_workflow.check_transition(current_app, update_data.status.value, current_user, reason)
-            update_query["$set"]["status"] = update_data.status.value
-
-            update_query["$push"]["status_history"] = {
-                "from_status": current_app.get("status"),
-                "to_status": update_data.status.value,
-                "changed_by_user_id": current_user.id,
-                "changed_at": datetime.now(timezone.utc),
-                "reason": reason,
-            }
-            if update_data.status.value == ApplicationStatus.REJECTED.value:
-                update_query["$set"]["rejection_reason"] = reason
-
-            # Workflow step 2: the schedule is a round of the `interviews` collection.
-            if update_data.status.value == ApplicationStatus.INTERVIEW.value and update_data.interview_schedule:
-                round_id = await application_workflow.create_round(current_app, update_data.interview_schedule, current_user)
-
-        if getattr(update_data, "note_to_add", None): 
-            update_query["$push"]["notes"] = update_data.note_to_add
-
-        if not update_query["$push"]: del update_query["$push"]
-
-        if not update_query["$set"] and "$push" not in update_query:
-            return {"message": "Không có dữ liệu mới nào để cập nhật"}
-
-        # A note-only update has an empty $set: keep it and stamp updated_at (COR-05)
-        update_query["$set"]["updated_at"] = datetime.now(timezone.utc)
-        await ApplicationRepository.update_by_query(filter_query, update_query)
-        
-        if update_data.status is not None and update_data.status.value != current_app.get("status"):
-            applicant_user_id = current_app.get("applicant_user_id")
-            job = await JobRepository.get_by_id(current_app["job_id"])
-            
-            if round_id and update_data.send_email:
-                candidate_email = current_app.get("cv_snapshot", {}).get("candidate_info", {}).get("email")
-                candidate_name = current_app.get("cv_snapshot", {}).get("display_name", current_app.get("cv_snapshot", {}).get("filename", "Ứng viên"))
-                
-                if candidate_email:
-                    company = await CompanyRepository.get_by_id(current_app["company_id"])
-                    company_name = company.get("name", "Công ty của chúng tôi") if company else "Công ty của chúng tôi"
-                    job_title = job.get("title", "Vị trí tuyển dụng") if job else "Vị trí tuyển dụng"
-                    
-                    send_interview_email(
-                        background_tasks=background_tasks,
-                        to=candidate_email,
-                        name=candidate_name,
-                        job_title=job_title,
-                        company_name=company_name,
-                        interview_time=application_workflow.format_vn(application_workflow.as_utc(update_data.interview_schedule.scheduled_time)),
-                        location=update_data.interview_schedule.location or "Online",
-                        meeting_link=update_data.interview_schedule.meeting_link,
-                        custom_message=update_data.interview_schedule.message
-                    )
-
-            if applicant_user_id:               
-                title, message, notif_type = get_notification_content(
-                    update_data.status.value, 
-                    job.get("title", "Vị trí tuyển dụng") if job else "Vị trí tuyển dụng"
-                )
-                
-                notification = {
-                    "recipient_user_id": applicant_user_id,
-                    "recipient_type": NotificationActorType.APPLICANT.value,
-                    "sender_id": current_user.id,
-                    "sender_type": NotificationActorType.HR_USER.value,
-                    "action_type": NotificationActionType.APPLICATION_UPDATED.value,
-                    "title": title,
-                    "message": message,
-                    "type": notif_type,
-                    "entity_ref": {"type": "application", "id": str(current_app.get("id"))},
-                    "payload": {
-                        "job_title": job.get("title", "Vị trí tuyển dụng") if job else "Vị trí tuyển dụng",
-                        "status": update_data.status.value
-                    },
-                    "action_url": "/applicant/my-applications",
-                    "status": NotificationReadStatus.UNREAD.value,
-                    "created_at": datetime.now(timezone.utc)
-                }
-
-                await NotificationRepository.create(notification)
-
-        status_changed = "status" in update_query["$set"]
-        await log_action(
-            actor_id=current_user.id,
-            actor_role=current_user.role,
-            action=AuditAction.APPLICATION_STATUS_CHANGED if status_changed else AuditAction.APPLICATION_NOTE_ADDED,
-            target_type="application",
-            target_id=app_id,
-            note=f"Đổi trạng thái ứng viên: {current_app.get('status')} -> {update_data.status.value if update_data.status else 'Giữ nguyên'}" if status_changed else "Thêm ghi chú cho ứng viên",
-            before_state={"status": current_app.get("status")},
-            after_state={"status": update_data.status.value if update_data.status else current_app.get("status")}
-        )
-
-        return {"status": "success", "message": "Đã cập nhật trạng thái ứng viên thành công", "interview_id": round_id}
+        round_id = await _change_application(current_app, update_data, current_user, background_tasks)
     except HTTPException:
         raise
     except Exception:
         logger.exception("Updating application %s failed", app_id)
         raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL)
+    return {"status": "success", "message": "Đã cập nhật trạng thái ứng viên thành công", "interview_id": round_id}
+
+
+@router.post("/applications/bulk-status")
+@limiter.limit("20/minute", key_func=user_key)
+async def bulk_update_applications(
+    request: Request,
+    response: Response,
+    payload: BulkStatusUpdate,
+    background_tasks: BackgroundTasks,
+    current_user: CurrentUser = Depends(require_hr),
+):
+    """Move several applications to "reviewing" or "rejected". Each one follows the same rules as a
+    single change; those that may not move are reported and the others are changed."""
+    update = ApplicationUpdate(status=payload.status, rejection_reason=payload.rejection_reason,
+                               candidate_message=payload.candidate_message, send_email=payload.send_email)
+    if payload.status == ApplicationStatus.REJECTED.value and not (payload.rejection_reason or "").strip():
+        raise HTTPException(status_code=400, detail="Vui lòng nhập lý do từ chối")
+    updated, skipped = [], []
+    for app_id in dict.fromkeys(payload.application_ids):
+        name = None
+        try:
+            app = await _managed_application(app_id, current_user)
+            name = application_workflow.candidate_name(app)
+            if app.get("status") == payload.status:
+                skipped.append({"id": app_id, "name": name, "reason": "Đã ở trạng thái này"})
+                continue
+            await _change_application(app, update, current_user, background_tasks)
+            updated.append(app_id)
+        except HTTPException as e:
+            skipped.append({"id": app_id, "name": name, "reason": e.detail})
+        except Exception:
+            logger.exception("Bulk status change failed for application %s", app_id)
+            skipped.append({"id": app_id, "name": name, "reason": INTERNAL_ERROR_DETAIL})
+    return {"status": "success", "updated_ids": updated, "skipped": skipped,
+            "message": f"Đã cập nhật {len(updated)} hồ sơ" + (f", bỏ qua {len(skipped)} hồ sơ" if skipped else "")}
+
+
+@router.post("/applications/{app_id}/offer")
+async def send_offer(app_id: str, payload: OfferDetail, background_tasks: BackgroundTasks, send_email: bool = True,
+                     current_user: CurrentUser = Depends(require_hr)):
+    """A new or corrected offer for an application already at "offered"; asks for a new answer."""
+    app = await _managed_application(app_id, current_user)
+    if app.get("status") != ApplicationStatus.OFFERED.value:
+        raise HTTPException(status_code=409, detail="Chuyển đơn sang trạng thái \"Đề nghị\" trước khi gửi đề nghị")
+    offer = _offer_record(payload, current_user.id)
+    await ApplicationRepository.update_custom({"_id": ObjectId(app_id)},
+                                              {"$set": {"offer_detail": offer, "updated_at": datetime.now(timezone.utc)}})
+    await _tell_candidate(app, ApplicationStatus.OFFERED.value, ApplicationUpdate(send_email=send_email),
+                          current_user, background_tasks, None)
+    await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.APPLICATION_STATUS_CHANGED,
+                     target_type="application", target_id=app_id, note="Gửi đề nghị nhận việc")
+    return {"status": "success", "message": "Đã gửi đề nghị cho ứng viên"}
+
+
+@router.get("/applications/{app_id}/history")
+async def application_history(app_id: str, current_user: CurrentUser = Depends(require_hr)):
+    """Every status change with who made it and why; it was stored and shown nowhere."""
+    from app.repositories.user_repository import UserRepository
+    app = await _managed_application(app_id, current_user)
+    history = app.get("status_history") or []
+    ids = {h.get("changed_by_user_id") for h in history if ObjectId.is_valid(h.get("changed_by_user_id") or "")}
+    names = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in ids]}, "company_id": current_user.company_id},
+        projection={"full_name": 1, "email": 1}, limit=0, include_deleted=True)} if ids else {}
+
+    def who(user_id):
+        if not user_id:
+            return "Hệ thống"
+        return "Ứng viên" if user_id == app.get("applicant_user_id") else names.get(user_id) or "Nhân sự cũ"
+    return {"status": "success", "data": {
+        "applied_at": app.get("applied_at"), "viewed_at": app.get("viewed_at"),
+        "rejection_reason": app.get("rejection_reason"),
+        "history": [{"from_status": h.get("from_status"), "to_status": h.get("to_status"), "at": h.get("changed_at"),
+                     "by": who(h.get("changed_by_user_id")),
+                     "reason": "Ứng viên xóa tài khoản" if h.get("reason") == "account_deleted" else h.get("reason")}
+                    for h in history]}}
+
+
+@router.get("/applications/{app_id}/messages")
+async def get_messages(app_id: str, current_user: CurrentUser = Depends(require_hr)):
+    from app.repositories.user_repository import UserRepository
+    app = await _managed_application(app_id, current_user)
+    names = {u["id"]: u.get("full_name") for u in await UserRepository.find_many(
+        {"company_id": current_user.company_id}, projection={"full_name": 1}, limit=0, include_deleted=True)}
+    return {"status": "success", "can_write": bool(app.get("applicant_user_id")),
+            "data": await application_messages.read(app, application_messages.HR, names)}
+
+
+@router.post("/applications/{app_id}/messages")
+@limiter.limit("60/hour", key_func=user_key)
+async def send_message(request: Request, response: Response, app_id: str, payload: MessageCreate,
+                       background_tasks: BackgroundTasks, current_user: CurrentUser = Depends(require_hr)):
+    app = await _managed_application(app_id, current_user)
+    already_waiting = application_messages.summary(app, application_messages.APPLICANT)["unread_messages"] > 0
+    await application_messages.add(app, application_messages.HR, current_user.id, payload.text)
+    job = await JobRepository.get_by_id(app["job_id"], include_deleted=True) or {}
+    company = await CompanyRepository.get_by_id(app["company_id"]) or {}
+    company_name, job_title = company.get("name") or "Nhà tuyển dụng", job.get("title") or "Vị trí tuyển dụng"
+    await notify([app["applicant_user_id"]], f"Tin nhắn từ {company_name}", f"{job_title}: {payload.text.strip()[:200]}",
+                 f"/applicant/my-applications?messages={app_id}", to=NotificationActorType.APPLICANT.value,
+                 action_type=NotificationActionType.APPLICATION_UPDATED.value,
+                 sender_id=current_user.id, sender=NotificationActorType.HR_USER.value,
+                 entity={"type": "application", "id": app_id})
+    if _candidate_email(app) and not already_waiting:  # one e-mail until the applicant reads the thread
+        send_notification_email(
+            background_tasks, to=_candidate_email(app), name=application_workflow.candidate_name(app), job_title=job_title,
+            company_name=company_name, status_label="Tin nhắn mới từ nhà tuyển dụng", message=payload.text.strip())
+    return {"status": "success", "message": "Đã gửi tin nhắn"}
+
+
+@router.get("/applications/{app_id}/file")
+@limiter.limit("60/minute", key_func=user_key)
+async def download_application_cv(request: Request, app_id: str, current_user: CurrentUser = Depends(require_hr)):
+    """The CV as a download named after the candidate (the preview link opens it in a tab, under
+    the name the applicant gave the file)."""
+    app = await _managed_application(app_id, current_user)
+    url = (app.get("cv_snapshot") or {}).get("file_url")
+    if not url:
+        raise HTTPException(status_code=404, detail="Hồ sơ này không còn file CV")
+    try:
+        content = await cv_files.load(url)
+    except Exception:
+        logger.exception("Could not download the CV of application %s", app_id)
+        raise HTTPException(status_code=502, detail="Không tải được file lúc này. Vui lòng thử lại sau.")
+    name = cv_files.file_name(app, content)
+    return Response(content=content, media_type="application/octet-stream", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"})
+
 
 MAX_BULK_DELETE = 100
 
@@ -687,6 +842,8 @@ async def get_recent_applications(scope_filter: dict = Depends(get_application_s
         for app in applications:
             cv_snap = app.pop("cv_snapshot", None) or {}
             app["filename"] = cv_snap.get("filename", "CV Ẩn")
+            app["candidate_name"] = application_workflow.candidate_name({"cv_snapshot": cv_snap})
+            app.pop("messages", None)
             app["candidate_email"] = (cv_snap.get("candidate_info") or {}).get("email", "")
             app["file_url"] = cv_snap.get("file_url", "")
             app["job_title"] = titles.get(app.get("job_id")) or "Chiến dịch đã xóa"
@@ -836,6 +993,28 @@ async def _hunted_target(applicant_user_id: str, company_id: str) -> dict:
     raise HTTPException(status_code=404, detail="Không tìm thấy ứng viên hoặc ứng viên đã tắt chế độ cho nhà tuyển dụng tìm")
 
 
+async def _match_snapshot(job_id: Optional[str], applicant_user_id: str, company_id: str) -> Optional[dict]:
+    """The score and skills of the scan that found this person, read from the job's own cache (never
+    from the request). They used to be lost as soon as HR saved the candidate."""
+    if not ObjectId.is_valid(job_id or ""):
+        return None
+    job = await JobRepository.find_one({"_id": ObjectId(job_id), "company_id": company_id})
+    found = next((r for r in ((job or {}).get("talent_discovery") or {}).get("results") or []
+                  if r.get("applicant_user_id") == applicant_user_id), None)
+    if not found:
+        return None
+    return {"job_id": job_id, "job_title": job.get("title"), "at": job["talent_discovery"].get("generated_at"),
+            **{k: found.get(k) for k in ("total_score", "matched_skills", "missing_skills", "years_of_experience",
+                                         "education_level", "location")}}
+
+
+def contact_answer(invitations: list) -> Optional[dict]:
+    """The applicant's latest answer to this company's invitations; it decides whether HR sees the
+    contact details, so declining later takes them back."""
+    answers = [i["response"] for i in invitations or [] if (i.get("response") or {}).get("at")]
+    return max(answers, key=lambda a: a["at"], default=None)
+
+
 @router.post("/talent-pool/bookmark")
 async def bookmark_candidate_to_pool(
     payload: TalentPoolCreate,
@@ -849,8 +1028,9 @@ async def bookmark_candidate_to_pool(
     if existing:
         raise HTTPException(status_code=400, detail="Ứng viên này đã có trong danh sách Ứng viên săn được")
 
-    record = payload.model_dump()
+    record = payload.model_dump(exclude={"job_id"})
     record.update({
+        "match": await _match_snapshot(payload.job_id, payload.applicant_user_id, current_user.company_id),
         "hr_user_id": current_user.id,
         "company_id": current_user.company_id,
         "invitations": [],
@@ -878,7 +1058,7 @@ async def remove_candidate_from_pool(
 async def get_bookmarked_candidates(current_user: CurrentUser = Depends(require_hr)):
     """Ứng viên săn được: real applicant accounts only. Legacy bookmarks that stored a CV id are
     shown in the talent pool as the label "Tiềm năng" instead. E-mail and phone appear only once
-    the candidate applied to one of the company's jobs."""
+    the candidate applied to one of the company's jobs, or agreed to be contacted."""
     from app.repositories.user_repository import UserRepository
     records = await TalentPoolRepository.find_many({"company_id": current_user.company_id},
                                                    sort=[("created_at", -1)], limit=200)
@@ -901,6 +1081,11 @@ async def get_bookmarked_candidates(current_user: CurrentUser = Depends(require_
             continue
         profile = profiles.get(uid) or {}
         has_applied = uid in applied
+        answer = contact_answer(r.get("invitations")) or {}
+        agreed = answer.get("status") == "contact_allowed"
+        show_contact = has_applied or agreed
+        cv = await CVRepository.find_one({"_id": ObjectId(answer["cv_id"]), "owner_user_id": uid}) \
+            if agreed and ObjectId.is_valid(answer.get("cv_id") or "") else None
         result.append({
             "id": r["id"],
             "applicant_user_id": uid,
@@ -911,8 +1096,11 @@ async def get_bookmarked_candidates(current_user: CurrentUser = Depends(require_
             "is_searchable": bool(profile.get("is_searchable")),
             "has_pro_badge": uid in badges,
             "has_applied": has_applied,
-            "email": user.get("email") if has_applied else None,
-            "phone": user.get("phone") if has_applied else None,
+            "contact_allowed": agreed,
+            "email": user.get("email") if show_contact else None,
+            "phone": user.get("phone") if show_contact else None,
+            "shared_cv": {"name": cv.get("display_name") or cv.get("filename"), "file_url": cv.get("file_url")} if cv else None,
+            "match": r.get("match"),
             "notes": r.get("notes"),
             "invitations": r.get("invitations") or [],
             "created_at": r.get("created_at"),
@@ -990,6 +1178,10 @@ async def discover_talents(
 class InviteRequest(BaseModel):
     applicant_user_id: str
     job_id: str
+    message: Optional[str] = Field(default=None, max_length=1000, description="Lời nhắn riêng của HR")
+
+
+REINVITE_AFTER_DAYS = 14
 
 
 @router.post("/talent-pool/invite")
@@ -1002,7 +1194,8 @@ async def invite_candidate_to_apply(
     current_user: CurrentUser = Depends(require_hr),
 ):
     """Mời ứng tuyển: notification + e-mail with a link to the job. The candidate is saved to
-    "Ứng viên săn được" if not yet; one invitation per job."""
+    "Ứng viên săn được" if not yet. One invitation per job; an unanswered one may be sent again
+    after REINVITE_AFTER_DAYS."""
     job = await _discovery_job(payload.job_id, current_user)
     if job.get("status") != "open":
         raise HTTPException(status_code=400, detail="Chỉ mời ứng tuyển vào chiến dịch đang mở")
@@ -1013,38 +1206,40 @@ async def invite_candidate_to_apply(
     now = datetime.now(timezone.utc)
     record = await TalentPoolRepository.find_one({"company_id": current_user.company_id,
                                                   "applicant_user_id": payload.applicant_user_id})
-    if record and any(i.get("job_id") == payload.job_id for i in record.get("invitations") or []):
-        raise HTTPException(status_code=409, detail="Đã mời ứng viên này vào chiến dịch này rồi")
+    message = (payload.message or "").strip() or None
     invitation = {"job_id": payload.job_id, "job_title": job.get("title"), "invited_by_user_id": current_user.id,
-                  "invited_at": now}
-    if record:
+                  "invited_at": now, "message": message, "response": None}
+    earlier = next((i for i in (record or {}).get("invitations") or [] if i.get("job_id") == payload.job_id), None)
+    if earlier:
+        if earlier.get("response"):
+            raise HTTPException(status_code=409, detail="Ứng viên đã trả lời lời mời này")
+        wait = REINVITE_AFTER_DAYS - (now - application_workflow.as_utc(earlier["invited_at"])).days
+        if wait > 0:
+            raise HTTPException(status_code=409, detail=f"Đã mời ứng viên này vào chiến dịch này rồi. Có thể nhắc lại sau {wait} ngày.")
+        await TalentPoolRepository.update_custom(
+            {"_id": ObjectId(record["id"]), "invitations.job_id": payload.job_id},
+            {"$set": {"invitations.$.invited_at": now, "invitations.$.message": message,
+                      "invitations.$.reminded": True, "updated_at": now}})
+    elif record:
         await TalentPoolRepository.update_custom({"_id": ObjectId(record["id"])},
                                                  {"$push": {"invitations": invitation}, "$set": {"updated_at": now}})
     else:
         await TalentPoolRepository.create({"applicant_user_id": payload.applicant_user_id, "company_id": current_user.company_id,
                                            "hr_user_id": current_user.id, "notes": None, "tags": [],
+                                           "match": await _match_snapshot(payload.job_id, payload.applicant_user_id, current_user.company_id),
                                            "invitations": [invitation], "created_at": now, "updated_at": now,
                                            "deleted_at": None})
 
     company = await CompanyRepository.get_by_id(current_user.company_id) or {}
     company_name = company.get("name") or "Nhà tuyển dụng"
-    await NotificationRepository.create({
-        "recipient_user_id": payload.applicant_user_id,
-        "recipient_type": NotificationActorType.APPLICANT.value,
-        "sender_id": current_user.id,
-        "sender_type": NotificationActorType.HR_USER.value,
-        "action_type": NotificationActionType.GENERAL_ALERT.value,
-        "title": "Lời mời ứng tuyển",
-        "message": f"{company_name} mời bạn ứng tuyển vị trí '{job.get('title')}'",
-        "type": NotificationType.INFO.value,
-        "entity_ref": {"type": "job", "id": payload.job_id},
-        "payload": {"job_id": payload.job_id, "company_name": company_name},
-        "action_url": f"/jobs/{payload.job_id}",
-        "status": NotificationReadStatus.UNREAD.value,
-        "created_at": now,
-    })
+    await notify([payload.applicant_user_id], "Lời mời ứng tuyển",
+                 f"{company_name} mời bạn ứng tuyển vị trí '{job.get('title')}'" + (f". Lời nhắn: {message}" if message else ""),
+                 "/applicant/invitations", to=NotificationActorType.APPLICANT.value,
+                 sender_id=current_user.id, sender=NotificationActorType.HR_USER.value,
+                 entity={"type": "job", "id": payload.job_id},
+                 payload={"job_id": payload.job_id, "company_name": company_name})
     if target.get("email"):
         from app.services.email_service import send_job_invitation_email
         send_job_invitation_email(background_tasks, to=target["email"], name=target.get("full_name") or "bạn",
-                                  job_title=job.get("title") or "", company_name=company_name, job_id=payload.job_id)
+                                  job_title=job.get("title") or "", company_name=company_name, custom_message=message)
     return {"status": "success", "message": "Đã gửi lời mời ứng tuyển"}

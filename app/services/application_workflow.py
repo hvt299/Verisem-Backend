@@ -42,6 +42,14 @@ ROUND_STATUSES = {"scheduled", "completed", "cancelled", "no_show"}
 VN_TZ = timezone(timedelta(hours=7))
 
 
+def candidate_name(application: dict) -> str:
+    """The person's name for HR and for greetings. display_name is the title the applicant gave the
+    file ("CV của tôi"), so it comes after the name read from the CV."""
+    snap = application.get("cv_snapshot") or {}
+    return ((snap.get("candidate_info") or {}).get("full_name") or snap.get("display_name")
+            or snap.get("filename") or "Ứng viên")
+
+
 def allowed_next(current: str, role: str) -> list:
     nxt = set(TRANSITIONS.get(current, set()))
     if current in FINAL and role == UserRole.HR_OWNER.value:
@@ -64,6 +72,8 @@ async def check_transition(application: dict, target: str, user, reason: Optiona
         raise HTTPException(status_code=409, detail=detail)
     if target == S.REJECTED.value and not (reason or "").strip():
         raise HTTPException(status_code=400, detail="Vui lòng nhập lý do từ chối")
+    if target == S.HIRED.value and (application.get("offer_detail") or {}).get("response") == "declined":
+        raise HTTPException(status_code=409, detail="Ứng viên đã từ chối đề nghị. Hãy gửi đề nghị mới hoặc chuyển sang \"Từ chối\"")
     if target == S.HIRED.value and await upcoming_rounds(str(application.get("_id") or application.get("id"))):
         raise HTTPException(status_code=409,
                             detail="Đơn còn vòng phỏng vấn chưa diễn ra. Hãy cập nhật kết quả hoặc hủy vòng đó trước")
@@ -130,13 +140,58 @@ async def create_round(application: dict, schedule, user) -> str:
         "created_at": now,
         "updated_at": now,
     }
-    return await InterviewRepository.create(record)
+    interview_id = await InterviewRepository.create(record)
+    await tell_interviewers({**record, "id": interview_id}, application, interviewers, "new", user.id)
+    return interview_id
 
 
-async def cancel_open_rounds(application_id: str, reason: str) -> int:
-    """Cancel the rounds still ahead of an application that left the flow (withdrawn, deleted account)."""
+async def tell_interviewers(interview: dict, application: dict, user_ids: list, what: str, sender_id: Optional[str]) -> None:
+    """what: new | moved | cancelled. The panel had no way to know about a round."""
+    from app.services.notify import notify
+    titles = {"new": "Bạn được mời phỏng vấn ứng viên", "moved": "Lịch phỏng vấn đã dời",
+              "cancelled": "Vòng phỏng vấn đã hủy"}
+    await notify(user_ids, titles[what],
+                 f"{candidate_name(application)}: {interview.get('round_name')}, {format_vn(interview['scheduled_time'])}",
+                 "/hr/interviews", sender_id=sender_id, sender="hr_user",
+                 action_type="interview_scheduled", kind="warning" if what == "cancelled" else "info",
+                 entity={"type": "interview", "id": str(interview.get("id"))})
+
+
+async def conflicts(company_id: str, start: datetime, minutes: int, interviewers: list,
+                    application_id: Optional[str] = None, exclude_id: Optional[str] = None) -> list:
+    """Rounds still ahead that overlap this time and share an interviewer or the candidate."""
+    from app.repositories.interview_repository import InterviewRepository
+    start = as_utc(start)
+    end = start + timedelta(minutes=minutes)
+    people = [{"interviewers": {"$in": list(interviewers)}}] if interviewers else []
+    if application_id:
+        people.append({"application_id": application_id})
+    if not people:
+        return []
+    rounds = await InterviewRepository.find_many(
+        {"company_id": company_id, "status": ROUND_SCHEDULED, "$or": people,
+         # the longest round is 480 minutes
+         "scheduled_time": {"$gt": start - timedelta(minutes=480), "$lt": end}},
+        sort=[("scheduled_time", 1)], limit=0)
+    out = []
+    for r in rounds:
+        begins = r["scheduled_time"] if r["scheduled_time"].tzinfo else r["scheduled_time"].replace(tzinfo=timezone.utc)
+        if r["id"] != exclude_id and begins + timedelta(minutes=r.get("duration_minutes") or 60) > start:
+            out.append(r)
+    return out
+
+
+async def cancel_open_rounds(application_id: str, reason: str, application: Optional[dict] = None,
+                             sender_id: Optional[str] = None) -> int:
+    """Cancel the rounds still ahead of an application that left the flow (rejected, withdrawn,
+    deleted account), and tell their interviewers when the application is given."""
     from app.database.config import get_db, Collections
+    from app.repositories.interview_repository import InterviewRepository
     now = datetime.now(timezone.utc)
+    if application:
+        for r in await InterviewRepository.find_many({"application_id": application_id, "status": ROUND_SCHEDULED}, limit=0):
+            if as_utc(r["scheduled_time"]) > now:
+                await tell_interviewers(r, application, r.get("interviewers") or [], "cancelled", sender_id)
     result = await get_db()[Collections.INTERVIEWS].update_many(
         {"application_id": application_id, "status": ROUND_SCHEDULED},
         {"$set": {"status": "cancelled", "cancel_reason": reason, "updated_at": now}})

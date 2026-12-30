@@ -122,6 +122,9 @@ class AuthService:
         }
 
         company_id = await CompanyRepository.create(company_doc)
+        from app.services.notify import notify_admins
+        await notify_admins("Công ty mới chờ duyệt", f"{req_data.company_name} (MST {req_data.tax_code}) vừa đăng ký.",
+                            "/admin/companies", entity={"type": "company", "id": str(company_id)})
         # Gói Free không cần bản ghi subscription, chỉ tặng credit khởi tạo (nếu có)
         await SubscriptionService.grant_free_credits(OWNER_COMPANY, str(company_id))
         return company_id
@@ -225,7 +228,8 @@ class AuthService:
             apps = await ApplicationRepository.find_many(dict(query), projection={"status": 1}, limit=0)
             for app in apps:
                 update = {"$set": {"cv_snapshot.candidate_info": masked, "cv_snapshot.display_name": masked["full_name"],
-                                   "applicant_anonymized_at": now, "updated_at": now}}
+                                   "applicant_anonymized_at": now, "updated_at": now},
+                          "$unset": {"messages": "", "cv_snapshot.warning_reply": "", "offer_detail.response_note": ""}}
                 if app.get("status") in open_statuses:
                     update["$set"]["status"] = ApplicationStatus.WITHDRAWN.value
                     update["$push"] = {"status_history": {"from_status": app.get("status"),
@@ -236,6 +240,12 @@ class AuthService:
                 if app.get("status") in open_statuses:
                     from app.services.application_workflow import cancel_open_rounds
                     await cancel_open_rounds(app["id"], "account_deleted")
+        from app.database.config import get_db, Collections
+        ids = [a["id"] for a in await ApplicationRepository.find_many({"applicant_user_id": user_id}, projection={"_id": 1}, limit=0)]
+        await get_db()[Collections.INTERVIEWS].update_many({"application_id": {"$in": ids}, "candidate_response": {"$ne": None}},
+                                                           {"$set": {"candidate_response.note": None}})
+        # What the applicant did, told to HR with their name and words.
+        await get_db()[Collections.NOTIFICATIONS].delete_many({"sender_id": user_id})
 
     @staticmethod
     async def erase_applicant_files(user_id: str):
@@ -247,7 +257,7 @@ class AuthService:
         from app.repositories.cover_letter_repository import CoverLetterRepository
         now = utc_now()
         for repo, fields in ((CVRepository, ("file_url", "raw_text", "candidate_info", "cv_vector_ref", "extracted_skills",
-                                             "ai_mentor_reviews", "career_timeline")),
+                                             "ai_mentor_reviews", "career_timeline", "warning_reply")),
                              (CoverLetterRepository, ("file_url", "raw_text", "content"))):
             docs = await repo.find_many({"owner_user_id": user_id}, projection={"file_url": 1}, limit=0, include_deleted=True)
             for doc in docs:
@@ -271,7 +281,7 @@ class AuthService:
         if user.get("role") == UserRole.HR_OWNER.value and user.get("company_id"):
             hr_count = await UserRepository.count_documents({"company_id": user["company_id"], "role": {"$in": [UserRole.HR_OWNER.value, UserRole.HR_MEMBER.value]}})
             if hr_count > 1:
-                raise HTTPException(status_code=400, detail="Phải chuyển quyền Owner trước khi xóa.")
+                raise HTTPException(status_code=400, detail="Công ty còn thành viên khác. Hãy xóa họ khỏi công ty trước khi xóa tài khoản.")
             await CompanyRepository.update(user["company_id"], {"status": CompanyStatus.SUSPENDED.value, "deleted_at": utc_now()})
             await JobRepository.update_many({"company_id": user["company_id"], "status": JobStatus.OPEN.value}, {"status": JobStatus.CLOSED.value})
 
@@ -602,6 +612,9 @@ class AuthService:
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
+        if not user.get("hashed_password"):  # signed up with Google or LinkedIn
+            raise HTTPException(status_code=400, detail="Tài khoản này đăng nhập bằng Google hoặc LinkedIn nên chưa có mật khẩu. "
+                                                        "Hãy dùng \"Quên mật khẩu\" ở trang đăng nhập để tạo.")
         if not verify_password(password_data.current_password, user["hashed_password"]):
             raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không đúng")
 
