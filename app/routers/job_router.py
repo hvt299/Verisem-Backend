@@ -848,7 +848,9 @@ async def get_public_jobs(
     experience: Optional[str] = Query(None, description="'none', 'intern', 'fresher' hoặc 'min-max' năm"),
     skills: Optional[str] = Query(None, description="Kỹ năng bắt buộc, nhiều giá trị (có ít nhất một)"),
     related_to: Optional[str] = Query(None, description="ID job: trả các job cùng công ty hoặc cùng ngành, trừ chính nó"),
-    sort: Literal["newest", "oldest", "salary_high", "salary_low"] = Query("newest"),
+    deadline_within: Optional[int] = Query(None, ge=1, le=365, description="Chỉ job đang mở, hết hạn trong số ngày này"),
+    sort: Literal["featured", "newest", "oldest", "deadline_soon", "salary_high", "salary_low"] = Query(
+        "featured", description="featured: job đang mở, rồi nổi bật, rồi mới; deadline_soon: chỉ job đang mở và còn hạn"),
 ):
     """P3-1d: always one page (default 20, at most 100). Filtering and sorting run in MongoDB;
     the web pages used to download every job and filter in the browser."""
@@ -862,9 +864,9 @@ async def get_public_jobs(
     params = dict(page=page, page_size=page_size, q=q, status=status, industry=industry, job_level=job_level,
                   work_mode=work_mode, employment_type=employment_type, company_id=company_id, company=company,
                   provinces=provinces, districts=districts, wards=wards, foreign=foreign, is_hot=is_hot,
-                  salary=salary, experience=experience, skills=skills, related_to=related_to, sort=sort)
+                  salary=salary, experience=experience, skills=skills, related_to=related_to, deadline_within=deadline_within, sort=sort)
     redis = db_instance.redis
-    cache_key = "cache:jobs:public:list_v4:" + hashlib.sha1(
+    cache_key = "cache:jobs:public:list_v5:" + hashlib.sha1(
         json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()
     if redis:
         try:
@@ -901,6 +903,7 @@ async def get_public_jobs(
         work_mode=work_mode, employment_type=employment_type, company_ids=company_ids,
         provinces=provinces, districts=districts, wards=wards, foreign=foreign, is_hot=is_hot,
         salary=salary, experience=experience, skills=skills, related=related,
+        with_deadline=sort == "deadline_soon", deadline_within=deadline_within,
     )
 
     total = await db[Collections.JOBS].count_documents(query)

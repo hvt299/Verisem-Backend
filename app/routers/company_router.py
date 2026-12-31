@@ -347,18 +347,21 @@ PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
 async def get_public_companies(
     page: Optional[int] = Query(None, ge=1, description="Số trang"),
     page_size: Optional[int] = Query(None, ge=1, le=100, description="Kích thước trang"),
-    q: Optional[str] = Query(None, description="Từ khóa tìm kiếm (text index)")
+    q: Optional[str] = Query(None, description="Từ khóa tìm kiếm (text index)"),
+    name: Optional[str] = Query(None, max_length=100, description="Một phần tên công ty, cho ô chọn tìm khi đang gõ"),
 ):
     from app.database.config import db_instance, Collections
     import json
     import math
+    import re
 
     page_int = page if isinstance(page, int) else None
     page_size_int = page_size if isinstance(page_size, int) else None
     q_str = q.strip() if isinstance(q, str) and q.strip() else None
+    name_str = name.strip() if isinstance(name, str) and name.strip() else None
 
     redis = db_instance.redis
-    cache_key = f"cache:companies:public:list_v2:p{page_int}_s{page_size_int}_q{q_str}" if (page_int or q_str) else "cache:companies:public:list_v2"
+    cache_key = f"cache:companies:public:list_v2:p{page_int}_s{page_size_int}_q{q_str}_n{name_str}" if (page_int or q_str or name_str) else "cache:companies:public:list_v2"
     if redis:
         try:
             cached = await redis.get(cache_key)
@@ -372,6 +375,8 @@ async def get_public_companies(
     query = {"status": CompanyStatus.VERIFIED.value, "deleted_at": None}
     if q_str:
         query["$text"] = {"$search": q_str}
+    if name_str:
+        query["name"] = {"$regex": re.escape(name_str), "$options": "i"}
 
     if page_int is not None:
         page_val = page_int
