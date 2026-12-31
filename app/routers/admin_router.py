@@ -12,9 +12,11 @@ from app.schemas.skill_schema import SkillCreate, SkillUpdate
 from app.schemas.administrative_unit_schema import AdministrativeUnitCreate
 from app.schemas.report_schema import ReportResolve
 from app.schemas.support_ticket_schema import SupportTicketResolve
-from app.schemas.blog_schema import BlogCreate, BlogUpdate
+from app.schemas.blog_schema import BlogAction, BlogCategory, BlogSave
 
-from app.services import refunds
+from app.services import blog, plan_quotes, refunds
+from bson import ObjectId
+from app.database.config import Collections, get_db
 from app.services.analytics_service import AnalyticsService
 from app.services.domain.admin_service import AdminService
 from app.repositories.administrative_unit_repository import AdministrativeUnitRepository
@@ -254,6 +256,12 @@ async def get_all_subscription_plans():
     for plan in plans:
         plan["plan_type"] = SubscriptionService.get_plan_type(plan)
         plan["credits_granted"] = SubscriptionService.get_plan_credits(plan)
+    owners = {p["company_id"] for p in plans if p.get("company_id")}
+    if owners:  # plans made for one company
+        names = {str(c["_id"]): c.get("name") for c in await get_db()[Collections.COMPANIES].find(
+            {"_id": {"$in": [ObjectId(i) for i in owners]}}, {"name": 1}).to_list(None)}
+        for plan in plans:
+            plan["company_name"] = names.get(plan.get("company_id"))
     return plans
 
 @router.post("/subscriptions/plans", dependencies=[Depends(require_admin)])
@@ -279,10 +287,30 @@ async def delete_subscription_plan(plan_id: str, current_admin: CurrentUser = De
         raise HTTPException(status_code=404, detail="Gói cước không tồn tại")
     return {"status": "success", "message": "Đã xóa gói cước"}
 
+@router.get("/plan-quotes", dependencies=[Depends(require_admin)])
+async def list_plan_quotes(status: Optional[Literal["new", "offered", "accepted", "declined"]] = None):
+    """Companies asking for a plan of their own."""
+    return {"status": "success", "data": await plan_quotes.list_all(status)}
+
+
+@router.post("/plan-quotes/{quote_id}/offer")
+async def offer_plan(quote_id: str, payload: plan_quotes.QuoteOffer, background_tasks: BackgroundTasks, current_admin: CurrentUser = Depends(require_admin)):
+    return await plan_quotes.offer(quote_id, current_admin, payload, background_tasks)
+
+
+class QuoteDecline(BaseModel):
+    note: str = Field(..., min_length=5, max_length=500)
+
+
+@router.post("/plan-quotes/{quote_id}/decline")
+async def decline_plan_quote(quote_id: str, payload: QuoteDecline, background_tasks: BackgroundTasks, current_admin: CurrentUser = Depends(require_admin)):
+    return await plan_quotes.decline(quote_id, current_admin, payload.note.strip(), background_tasks)
+
+
 @router.get("/orders", dependencies=[Depends(require_admin)])
-async def list_orders(status: Optional[str] = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+async def list_orders(status: Optional[str] = None, q: Optional[str] = Query(None, max_length=40, description="Mã đơn"), page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     """Every payment order, and the money received less refunds, in total and this month."""
-    return await AdminService.list_orders(status, page, page_size)
+    return await AdminService.list_orders(status, page, page_size, q)
 
 
 class OrderRefund(BaseModel):
@@ -378,29 +406,33 @@ async def resolve_support_ticket(ticket_id: str, payload: SupportTicketResolve, 
 # ==========================================
 # BLOG & CONTENT
 # ==========================================
+BlogState = Literal["draft", "scheduled", "published", "archived", "deleted"]
+
 @router.get("/blogs", dependencies=[Depends(require_admin)])
-async def list_blog_posts():
-    return await AdminService.list_blog_posts()
+async def list_blog_posts(state: Optional[BlogState] = None, q: Optional[str] = Query(None, max_length=100), category: Optional[BlogCategory] = None,
+                          audience: Optional[Literal["all", "applicant", "hr"]] = None, page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+    return {"status": "success", **await blog.admin_list(state, q, category.value if category else None, audience, page, limit)}
 
 @router.post("/blogs/upload-image", dependencies=[Depends(require_admin)])
 async def upload_blog_image(file: UploadFile = File(...)):
-    return await AdminService.upload_blog_image(file)
+    return await blog.upload_image(file)
+
+@router.post("/blogs/actions")
+async def move_blog_posts(payload: BlogAction, current_admin: CurrentUser = Depends(require_admin)):
+    """Publish now or later, back to draft, archive, delete, restore: one post or many."""
+    return await blog.act(payload.ids, payload.action, payload.at, current_admin)
 
 @router.get("/blogs/{blog_id}", dependencies=[Depends(require_admin)])
 async def get_blog_post(blog_id: str):
-    return await AdminService.get_blog_post(blog_id)
+    return {"status": "success", "data": await blog.admin_get(blog_id)}
 
-@router.post("/blogs", dependencies=[Depends(require_admin)])
-async def create_blog_post(payload: BlogCreate, current_admin: CurrentUser = Depends(require_admin)):
-    return await AdminService.create_blog_post(payload, current_admin)
+@router.post("/blogs")
+async def create_blog_post(payload: BlogSave, current_admin: CurrentUser = Depends(require_admin)):
+    return {"status": "success", "data": await blog.save(None, payload, current_admin)}
 
-@router.patch("/blogs/{blog_id}", dependencies=[Depends(require_admin)])
-async def update_blog_post(blog_id: str, payload: BlogUpdate, current_admin: CurrentUser = Depends(require_admin)):
-    return await AdminService.update_blog_post(blog_id, payload, current_admin)
-
-@router.delete("/blogs/{blog_id}", dependencies=[Depends(require_admin)])
-async def delete_blog_post(blog_id: str, current_admin: CurrentUser = Depends(require_admin)):
-    return await AdminService.delete_blog_post(blog_id, current_admin)
+@router.patch("/blogs/{blog_id}")
+async def update_blog_post(blog_id: str, payload: BlogSave, current_admin: CurrentUser = Depends(require_admin)):
+    return {"status": "success", "data": await blog.save(blog_id, payload, current_admin)}
 
 # ==========================================
 # SYSTEM DATA EXPLORER (Admin Bypass)

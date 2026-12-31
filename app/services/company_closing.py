@@ -15,8 +15,9 @@ from fastapi import HTTPException
 from app.database.config import Collections, get_db
 from app.schemas.common_schema import AuditAction, CompanyStatus, JobStatus, UserRole
 from app.services.audit_service import log_action
-from app.services.domain.subscription_service import as_aware
-from app.services.notify import notify
+from app.services.domain.plan_change import scheduled_of
+from app.services.domain.subscription_service import OWNER_COMPANY, as_aware
+from app.services.notify import notify, notify_admins
 
 logger = logging.getLogger(__name__)
 EXPORT_TIME = timedelta(days=30)
@@ -64,7 +65,13 @@ async def request(user) -> dict:
                  kind="warning", sender_id=user.id)
     await log_action(actor_id=user.id, actor_role=user.role, action=AuditAction.COMPANY_CLOSING, target_type="company",
                      target_id=user.company_id, note="Yêu cầu ngừng dùng Verisem")
-    return {"status": "success", "closes_at": value["closes_at"], "message": f"Đã ghi nhận. {jobs} tin đang mở đã đóng."}
+    message = f"Đã ghi nhận. {jobs} tin đang mở đã đóng."
+    waiting = await scheduled_of(OWNER_COMPANY, user.company_id)
+    if waiting:  # paid, will not start any more
+        message += f" Gói {waiting.get('plan_name')} đặt trước sẽ không bắt đầu: hãy yêu cầu hoàn tiền ở trang Gói cước trong 30 ngày tới."
+        await notify_admins("Công ty ngừng dùng còn gói đặt trước", f"Gói {waiting.get('plan_name')} đã trả tiền nhưng chưa bắt đầu. Cần hoàn tiền nếu công ty không yêu cầu.",
+                            "/admin/orders", entity={"type": "order", "id": waiting.get("order_id")})
+    return {"status": "success", "closes_at": value["closes_at"], "message": message}
 
 
 async def cancel(user) -> dict:

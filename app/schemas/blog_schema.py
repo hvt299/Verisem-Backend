@@ -1,6 +1,9 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
+from datetime import datetime
 from enum import Enum
+from typing import Annotated, List, Literal, Optional
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
 
 class BlogCategory(str, Enum):
     INTERVIEW = "interview"
@@ -10,50 +13,44 @@ class BlogCategory(str, Enum):
     AI_TECH = "ai_tech"
     MARKET_INSIGHTS = "market_insights"
 
+
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Point = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class BlogCover(BaseModel):
+    url: str = Field(..., max_length=1000, pattern=r"^(https://|/images/)")
+    alt: str = Field("", max_length=200, description="Mô tả ảnh cho người không xem được ảnh")
+    credit: str = Field("", max_length=200, description="Nguồn ảnh")
+
+
 class BlogAuthor(BaseModel):
-    name: str = Field(default="Ban Biên Tập Verisem", description="Tên tác giả")
-    avatar_url: Optional[str] = Field(default=None, description="Ảnh đại diện tác giả")
-    role: str = Field(default="Chuyên gia Nhân sự & AI", description="Chức danh hoặc chuyên môn")
-    bio: Optional[str] = Field(default="Đội ngũ nghiên cứu và cố vấn tuyển dụng ứng dụng trí tuệ nhân tạo của Verisem.", description="Tiểu sử tóm tắt")
+    name: str = Field("", max_length=100)
+    role: str = Field("", max_length=100)
+    bio: str = Field("", max_length=500)
 
-class BlogCreate(BaseModel):
-    title: str = Field(..., description="Tiêu đề bài viết")
-    category: BlogCategory = Field(..., description="Danh mục bài viết")
-    thumbnail_url: str = Field(..., description="Ảnh bìa bài viết")
-    banner_url: Optional[str] = Field(default=None, description="Ảnh banner lớn đầu trang bài viết")
-    gallery_images: List[str] = Field(default_factory=list, description="Bộ sưu tập hình ảnh đính kèm bài viết (Gallery)")
-    content_html: str = Field(..., description="Nội dung bài viết (HTML/Rich Text)")
-    summary: Optional[str] = Field(default=None, description="Đoạn trích dẫn tóm tắt bài viết (Meta description/Excerpt)")
-    tags: List[str] = Field(default_factory=list, description="Danh sách từ khóa / thẻ tag liên quan")
-    is_featured: bool = Field(default=False, description="Đánh dấu bài viết tiêu điểm ghim nổi bật")
-    is_hot: bool = Field(default=False, description="Đánh dấu bài viết xu hướng thịnh hành")
-    key_takeaways: List[str] = Field(default_factory=list, description="Các điểm mấu chốt/ghi nhớ nhanh từ bài viết")
-    target_audience: Optional[str] = Field(default="all", description="Đối tượng độc giả (all, applicant, hr)")
-    author_name: str = Field(default="Ban Biên Tập", description="Tên tác giả (tương thích backward)")
-    author_avatar: Optional[str] = Field(default=None, description="Ảnh đại diện tác giả")
-    author_role: Optional[str] = Field(default="Ban Biên Tập Verisem", description="Chức danh tác giả")
-    author_bio: Optional[str] = Field(default=None, description="Tiểu sử tác giả")
-    likes_count: int = Field(default=0, description="Số lượt thích bài viết")
-    shares_count: int = Field(default=0, description="Số lượt chia sẻ")
-    is_published: bool = Field(default=True, description="Đăng ngay hay lưu nháp")
 
-class BlogUpdate(BaseModel):
-    title: Optional[str] = None
+class BlogSave(BaseModel):
+    """The writing. Only the fields sent are changed; a draft may miss anything but the title."""
+    title: Optional[str] = Field(None, min_length=1, max_length=160)
+    slug: Optional[str] = Field(None, max_length=160, description="Bỏ trống: lấy theo tiêu đề. Khóa sau khi bài đã đăng")
     category: Optional[BlogCategory] = None
-    thumbnail_url: Optional[str] = None
-    banner_url: Optional[str] = None
-    gallery_images: Optional[List[str]] = None
-    content_html: Optional[str] = None
-    summary: Optional[str] = None
-    tags: Optional[List[str]] = None
-    is_featured: Optional[bool] = None
-    is_hot: Optional[bool] = None
-    key_takeaways: Optional[List[str]] = None
-    target_audience: Optional[str] = None
-    author_name: Optional[str] = None
-    author_avatar: Optional[str] = None
-    author_role: Optional[str] = None
-    author_bio: Optional[str] = None
-    likes_count: Optional[int] = None
-    shares_count: Optional[int] = None
-    is_published: Optional[bool] = None
+    target_audience: Literal["all", "applicant", "hr"] = "all"
+    summary: str = Field("", max_length=400)
+    content_html: str = Field("", max_length=200_000)
+    cover: Optional[BlogCover] = None
+    tags: List[Tag] = Field(default_factory=list, max_length=10)
+    key_takeaways: List[Point] = Field(default_factory=list, max_length=8)
+    author: BlogAuthor = Field(default_factory=BlogAuthor)
+    is_featured: bool = False
+
+    @field_validator("tags")
+    @classmethod
+    def once_each(cls, tags: list) -> list:
+        return list({t.lower(): t for t in reversed(tags)}.values())[::-1]
+
+
+class BlogAction(BaseModel):
+    ids: List[str] = Field(..., min_length=1, max_length=100)
+    action: Literal["publish", "draft", "archive", "delete", "restore"]
+    at: Optional[datetime] = Field(None, description="publish: ngày giờ đăng, bỏ trống là đăng ngay")

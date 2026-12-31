@@ -2,7 +2,6 @@ from typing import Optional
 from datetime import datetime, timezone
 import re
 import math
-import unidecode
 from bson import ObjectId
 from fastapi import HTTPException, BackgroundTasks
 
@@ -23,11 +22,8 @@ from app.repositories.skill_repository import SkillRepository
 from app.repositories.administrative_unit_repository import AdministrativeUnitRepository
 from app.repositories.report_repository import ReportRepository
 from app.repositories.support_ticket_repository import SupportTicketRepository
-from app.repositories.blog_repository import BlogRepository
 
 from app.services.audit_service import log_action
-from app.core.html_sanitizer import sanitize_rich_html
-from app.services.storage_service import upload_file_to_cloudinary
 from app.services.domain.subscription_service import SubscriptionService, OWNER_COMPANY, OWNER_APPLICANT
 from app.services.nlp_engine import refresh_system_settings, initialize_skill_map
 from app.services import config_sync
@@ -365,7 +361,7 @@ class AdminService:
     # SYSTEM SETTINGS & MASTER DATA
     # ==========================================
     @staticmethod
-    async def list_orders(status: Optional[str], page: int, page_size: int):
+    async def list_orders(status: Optional[str], page: int, page_size: int, q: Optional[str] = None):
         from app.database.config import Collections, get_db
         from app.services.application_workflow import VN_TZ
         from app.services.refunds import quote
@@ -381,6 +377,8 @@ class AdminService:
             query = {"refund_request.status": "pending"}
         elif status:
             query = {"status": status}
+        if q and q.strip():
+            query["order_code"] = {"$regex": re.escape(q.strip()), "$options": "i"}
         total = await orders.count_documents(query)
         rows = await orders.find(query).sort("created_at", -1).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
 
@@ -758,131 +756,3 @@ class AdminService:
             )
 
         return {"status": "success", "message": f"Đã cập nhật Ticket thành {payload.status.value}"}
-
-    # ==========================================
-    # BLOG & CONTENT
-    # ==========================================
-    @staticmethod
-    def _generate_slug(text: str) -> str:
-        unaccented = unidecode.unidecode(text).lower()
-        slug = re.sub(r'[^a-z0-9\s-]', '', unaccented)
-        slug = re.sub(r'[\s-]+', '-', slug).strip('-')
-        return slug
-
-    @staticmethod
-    def _calculate_reading_time(html_content: str) -> int:
-        clean_text = re.sub(r'<[^>]+>', ' ', html_content)
-        words = len(clean_text.split())
-        minutes = math.ceil(words / 200)
-        return max(1, minutes)
-
-    BLOG_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
-    BLOG_IMAGE_MAX_SIZE = 5 * 1024 * 1024
-
-    @staticmethod
-    async def upload_blog_image(file):
-        # Không nhận SVG vì có thể chứa script
-        if file.content_type not in AdminService.BLOG_IMAGE_TYPES:
-            raise HTTPException(status_code=400, detail="Chỉ chấp nhận ảnh JPG, PNG, WEBP hoặc GIF")
-
-        content = await file.read()
-        if len(content) > AdminService.BLOG_IMAGE_MAX_SIZE:
-            raise HTTPException(status_code=400, detail="Ảnh vượt quá giới hạn 5MB")
-
-        try:
-            file_url = await upload_file_to_cloudinary(content, file.filename or "blog_image", target_folder="blog_images")
-        except Exception:
-            raise HTTPException(status_code=500, detail="Không thể tải ảnh lên lúc này")
-        return {"status": "success", "url": file_url}
-
-    @staticmethod
-    async def list_blog_posts():
-        # Trả cả bài nháp, bỏ nội dung HTML để danh sách nhẹ
-        blogs = await BlogRepository.find_many({}, projection={"content_html": 0}, sort=[("created_at", -1)], limit=500)
-        return {"status": "success", "data": blogs}
-
-    @staticmethod
-    async def get_blog_post(blog_id: str):
-        blog = await BlogRepository.get_by_id(blog_id)
-        if not blog:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-        return {"status": "success", "data": blog}
-
-    @staticmethod
-    async def create_blog_post(payload, current_admin):
-        base_slug = AdminService._generate_slug(payload.title)
-        slug = base_slug
-        counter = 1
-        
-        while await BlogRepository.find_one({"slug": slug}):
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-            
-        record = payload.model_dump()
-        record["content_html"] = sanitize_rich_html(record["content_html"])
-        reading_time = AdminService._calculate_reading_time(record["content_html"])
-
-        record.update({
-            "slug": slug,
-            "reading_time_minutes": reading_time,
-            "view_count": 0,
-            "created_by_admin_id": current_admin.id,
-            "created_at": datetime.now(timezone.utc),
-            "updated_at": datetime.now(timezone.utc)
-        })
-        
-        _id = await BlogRepository.create(record)
-        
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_CREATED,
-            target_type="blog_post",
-            target_id=str(_id),
-            note=f"Admin đăng bài viết: {payload.title}"
-        )
-        return {"status": "success", "message": "Đăng bài viết thành công", "id": str(_id)}
-
-    @staticmethod
-    async def update_blog_post(blog_id: str, payload, current_admin):
-        existing = await BlogRepository.get_by_id(blog_id)
-        if not existing:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-            
-        update_data = payload.model_dump(exclude_unset=True)
-        if not update_data:
-            return {"status": "success", "message": "Không có dữ liệu cập nhật"}
-            
-        # Giữ nguyên slug khi đổi tiêu đề để không làm hỏng các link đã chia sẻ
-        if "content_html" in update_data:
-            update_data["content_html"] = sanitize_rich_html(update_data["content_html"])
-            update_data["reading_time_minutes"] = AdminService._calculate_reading_time(update_data["content_html"])
-            
-        update_data["updated_at"] = datetime.now(timezone.utc)
-        await BlogRepository.update(blog_id, update_data)
-        
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_UPDATED,
-            target_type="blog_post",
-            target_id=blog_id,
-            note="Admin cập nhật bài viết"
-        )
-        return {"status": "success", "message": "Cập nhật bài viết thành công"}
-
-    @staticmethod
-    async def delete_blog_post(blog_id: str, current_admin):
-        deleted = await BlogRepository.delete(blog_id, hard_delete=True)
-        if deleted == 0:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-            
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_DELETED,
-            target_type="blog_post",
-            target_id=blog_id,
-            note="Admin xóa bài viết"
-        )
-        return {"status": "success", "message": "Đã xóa bài viết"}

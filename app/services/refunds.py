@@ -7,6 +7,9 @@ What can be paid back on one order:
 - "plan": the price. In full within 7 days when no credit of the order was used. Later, an applicant
   gets the unused part (the lower of the time left and the credits left) and a company gets nothing.
   The plan and the credits of the order end. Credits already used are never paid back.
+  A plan paid in advance that has not started is paid back in full at any time: asking for it cancels
+  the plan. For an upgrade only the money transferred is paid back; the plan it replaced runs again
+  until its own end date. An order whose unused days were taken off an upgrade is not paid back again.
 The admin may pay another amount than the suggested one, up to what was received."""
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -18,7 +21,8 @@ from app.database.config import Collections, db_instance, get_db
 from app.repositories.user_repository import UserRepository
 from app.schemas.common_schema import AuditAction, UserRole
 from app.services.audit_service import log_action
-from app.services.domain.subscription_service import (ORDER_PAID, ORDER_REFUNDED, OWNER_COMPANY, PLAN_TYPE_TOPUP, SUB_ACTIVE, SUB_EXPIRED,
+from app.services.domain.subscription_service import (ORDER_PAID, ORDER_REFUNDED, OWNER_COMPANY, PLAN_TYPE_TOPUP, SUB_ACTIVE, SUB_CANCELLED,
+                                                      SUB_EXPIRED, SUB_REPLACED, SUB_SCHEDULED,
                                                       SubscriptionService, as_aware)
 from app.services.email_service import email_language, send_plain_email
 from app.services.notify import notify, notify_admins
@@ -50,6 +54,16 @@ async def _subscription_of(order: dict, grant: Optional[dict], session=None) -> 
         {"owner_type": order["owner_type"], "owner_id": order["owner_id"], "plan_id": snapshot.get("plan_id"), "status": SUB_ACTIVE}, session=session)
 
 
+def _days_of(order: dict) -> int:
+    """Days the order added."""
+    return ((order.get("plan_snapshot") or {}).get("billing_cycle_days") or 0) + ((order.get("change") or {}).get("extra_days") or 0)
+
+
+async def _set_waiting(order: dict, before: str, after: str) -> None:
+    """A plan paid in advance is given up while its refund is handled, and waits again if that is declined."""
+    await get_db()[Collections.SUBSCRIPTIONS].update_one({"order_id": str(order["_id"]), "status": before}, {"$set": {"status": after}})
+
+
 async def quote(order: dict, now: Optional[datetime] = None) -> dict:
     """{"extra": amount, "plan": amount, "full": bool}: what the policy pays back today."""
     now = now or datetime.now(timezone.utc)
@@ -59,6 +73,11 @@ async def quote(order: dict, now: Optional[datetime] = None) -> dict:
     price = order.get("amount") or 0
     extra = max(received - price - back, 0)
     grant, snapshot = await _grant_of(order), order.get("plan_snapshot") or {}
+    sub = await _subscription_of(order, grant)
+    if sub and sub.get("status") in (SUB_SCHEDULED, SUB_CANCELLED):
+        return {"extra": extra, "plan": price, "full": True}
+    if sub and sub.get("status") == SUB_REPLACED and sub.get("credited"):
+        return {"extra": extra, "plan": 0, "full": False}
     untouched = not grant or grant["amount_remaining"] >= grant["amount_granted"]
     paid_at = as_aware(order.get("paid_at"))
     if untouched and paid_at and now - paid_at <= FULL_REFUND:
@@ -70,7 +89,7 @@ async def quote(order: dict, now: Optional[datetime] = None) -> dict:
         expires = as_aware(grant.get("expires_at"))
         left = 0.0 if expires and expires <= now else grant["amount_remaining"] / grant["amount_granted"]
     if snapshot.get("plan_type") != PLAN_TYPE_TOPUP:
-        sub, cycle = await _subscription_of(order, grant), snapshot.get("billing_cycle_days") or 0
+        cycle = _days_of(order)
         end = as_aware((grant or {}).get("expires_at") or (sub or {}).get("period_end"))
         if not sub or sub.get("status") != SUB_ACTIVE:
             left = 0.0
@@ -96,6 +115,8 @@ async def request(order_code: str, user, scope: str, reason: str, bank: dict) ->
         "status": "pending", "scope": scope, "reason": reason, "bank": bank, "amount": amount, "at": datetime.now(timezone.utc), "by": user.id}}})
     if not result.modified_count:
         raise HTTPException(status_code=409, detail="Đơn này đã có yêu cầu hoàn tiền đang chờ")
+    if scope == "plan":
+        await _set_waiting(order, SUB_SCHEDULED, SUB_CANCELLED)
     await notify_admins("Yêu cầu hoàn tiền", f"Đơn {order['order_code']}: {_money(amount)}. Lý do: {reason[:200]}", "/admin/orders",
                         entity={"type": "order", "id": str(order["_id"])})
     return {"status": "success", "amount": amount, "message": f"Đã gửi yêu cầu hoàn {_money(amount)}. Verisem trả lời trong 2 ngày làm việc và chuyển tiền trong 30 ngày."}
@@ -126,10 +147,16 @@ async def _take_back(order: dict, admin_id: str, session) -> None:
     grant = await _grant_of(order, session)
     sub = await _subscription_of(order, grant, session)
     if sub and sub.get("status") == SUB_ACTIVE:
-        cycle, end = (order.get("plan_snapshot") or {}).get("billing_cycle_days") or 0, as_aware(sub.get("period_end"))
+        cycle, end = _days_of(order), as_aware(sub.get("period_end"))
         end = end - timedelta(days=cycle) if cycle and end else now
         await db[Collections.SUBSCRIPTIONS].update_one({"_id": sub["_id"]}, {"$set": {
             "period_end": max(end, now), "status": SUB_ACTIVE if end > now else SUB_EXPIRED, "updated_at": now}}, session=session)
+        if end <= now and ObjectId.is_valid(sub.get("replaces") or ""):  # an upgrade is undone: the plan before it runs on
+            await db[Collections.SUBSCRIPTIONS].update_one(
+                {"_id": ObjectId(sub["replaces"]), "status": SUB_REPLACED, "$or": [{"period_end": None}, {"period_end": {"$gt": now}}]},
+                {"$set": {"status": SUB_ACTIVE, "credited": False, "updated_at": now}}, session=session)
+    elif sub and sub.get("status") == SUB_SCHEDULED:
+        await db[Collections.SUBSCRIPTIONS].update_one({"_id": sub["_id"]}, {"$set": {"status": SUB_CANCELLED, "updated_at": now}}, session=session)
     if grant and grant["amount_remaining"] > 0:
         await db[Collections.CREDIT_GRANTS].update_one({"_id": grant["_id"]}, {"$set": {"amount_remaining": 0}}, session=session)
         balance = await SubscriptionService.get_balance(order["owner_type"], order["owner_id"], session=session)
@@ -181,6 +208,9 @@ async def decline(order_code: str, admin, note: str, mails: BackgroundTasks) -> 
         "$unset": {"refund_request.bank": ""}})
     if not result.modified_count:
         raise HTTPException(status_code=409, detail="Đơn này không có yêu cầu hoàn tiền đang chờ")
+    if order["refund_request"].get("scope") == "plan" and not await get_db()[Collections.SUBSCRIPTIONS].find_one(
+            {"owner_type": order["owner_type"], "owner_id": order["owner_id"], "status": SUB_SCHEDULED}):
+        await _set_waiting(order, SUB_CANCELLED, SUB_SCHEDULED)
     await log_action(actor_id=admin.id, actor_role=admin.role, action=AuditAction.ORDER_REFUNDED, target_type="order", target_id=str(order["_id"]),
                      note=f"Từ chối: {note}")
     await _tell_owner(order, (f"Yêu cầu hoàn tiền đơn {order['order_code']} không được chấp nhận", f"Lý do: {note}"),
