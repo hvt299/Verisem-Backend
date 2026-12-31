@@ -666,12 +666,9 @@ async def apply_to_job(
     features = await get_applicant_plan_features(current_applicant.id)
     max_applies = features.get("max_job_applies_per_day", 10)
 
-    now = datetime.now(timezone.utc)
-    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    
     apps_today = await ApplicationRepository.count_documents({
         "applicant_user_id": current_applicant.id,
-        "applied_at": {"$gte": start_of_day}
+        "applied_at": {"$gte": application_workflow.vn_day_start()}
     })
     if apps_today >= max_applies:
         raise HTTPException(
@@ -848,6 +845,22 @@ async def get_my_cv_library(current_applicant: CurrentUser = Depends(require_app
         cv["id"] = str(cv.pop("_id", ""))
     return cvs
 
+async def _self_score_quota(user_id: str) -> dict:
+    """Self-scores of today (Vietnam time): the plan's limit, how many were used and how many are left."""
+    limit = (await get_applicant_plan_features(user_id)).get("max_self_scores_per_day", 3)
+    used = await AuditRepository.count_documents({
+        "actor_id": user_id,
+        "action": AuditAction.APPLICANT_SELF_SCORE.value,
+        "created_at": {"$gte": application_workflow.vn_day_start()}
+    })
+    return {"limit": limit, "used": used, "remaining": max(0, limit - used)}
+
+
+@router.get("/self-score/quota")
+async def get_self_score_quota(current_applicant: CurrentUser = Depends(require_applicant)):
+    return await _self_score_quota(current_applicant.id)
+
+
 @router.post("/self-score")
 @limiter.limit("5/minute", key_func=user_key)
 async def self_score_cv(
@@ -856,22 +869,11 @@ async def self_score_cv(
     payload: SelfScoreRequest,
     current_applicant: CurrentUser = Depends(require_processing)
 ):    
-    features = await get_applicant_plan_features(current_applicant.id)
-    max_scores = features.get("max_self_scores_per_day", 3)
-    
-    now = datetime.now(timezone.utc)
-    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    
-    scores_today = await AuditRepository.count_documents({
-        "actor_id": current_applicant.id,
-        "action": AuditAction.APPLICANT_SELF_SCORE.value,
-        "created_at": {"$gte": start_of_day}
-    })
-    
-    if scores_today >= max_scores:
+    quota = await _self_score_quota(current_applicant.id)
+    if not quota["remaining"]:
         raise HTTPException(
             status_code=403, 
-            detail=f"Bạn đã đạt giới hạn {max_scores} lần chấm điểm thử AI trong ngày. Vui lòng quay lại vào ngày mai hoặc nâng cấp gói cước."
+            detail=f"Bạn đã đạt giới hạn {quota['limit']} lần chấm điểm thử AI trong ngày. Vui lòng quay lại vào ngày mai hoặc nâng cấp gói cước."
         )
 
     job = await JobRepository.find_one({"_id": ObjectId(payload.job_id), "status": JobStatus.OPEN.value})
@@ -904,7 +906,8 @@ async def self_score_cv(
         "message": "Tính điểm dự kiến thành công",
         "ai_score": scoring_result,
         # Forensics findings live on the CV document, not in ai_score (COR-13)
-        "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {}
+        "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {},
+        "quota": await _self_score_quota(current_applicant.id),
     }
 
 class AIMentorRequest(BaseModel):

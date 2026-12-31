@@ -51,6 +51,27 @@ def run(coro):
     return asyncio.run(coro)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _to_list_like_motor():
+    """mongomock_motor ignores the length given to to_list(); Motor returns at most that many rows,
+    and none for 0. The difference hid a talent pool that was empty of HR uploads on the real database."""
+    import mongomock_motor
+
+    def like_motor(original):
+        async def to_list(self, length=None):
+            if length is not None and length < 0:
+                raise ValueError("length must be non-negative")
+            return (await original(self))[:length]
+        return to_list
+
+    patch = pytest.MonkeyPatch()
+    for name in ("AsyncCursor", "AsyncCommandCursor", "AsyncLatentCommandCursor"):
+        cls = getattr(mongomock_motor, name)
+        patch.setattr(cls, "to_list", like_motor(cls.to_list))
+    yield
+    patch.undo()
+
+
 @pytest.fixture
 def db():
     from mongomock_motor import AsyncMongoMockClient

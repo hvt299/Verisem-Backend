@@ -48,6 +48,12 @@ ROUND_STATUSES = {"scheduled", "completed", "cancelled", "no_show"}
 VN_TZ = timezone(timedelta(hours=7))
 
 
+def vn_day_start(now: Optional[datetime] = None) -> datetime:
+    """00:00 of the current day in Vietnam, in UTC: the moment daily limits start again."""
+    local = (now or datetime.now(timezone.utc)).astimezone(VN_TZ)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
 def candidate_name(application: dict) -> str:
     """The person's name for HR and for greetings. display_name is the title the applicant gave the
     file ("CV của tôi"), so it comes after the name read from the CV."""
