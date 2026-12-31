@@ -235,8 +235,8 @@ async def get_audit_logs(
 # ANALYTICS & METRICS
 # ==========================================
 @router.get("/dashboard/metrics", dependencies=[Depends(require_admin)])
-async def get_admin_dashboard():
-    data = await AnalyticsService.get_admin_dashboard_metrics()
+async def get_admin_dashboard(days: int = Query(30, ge=7, le=9999, description="Số ngày tính người dùng, tin, CV mới")):
+    data = await AnalyticsService.get_admin_dashboard_metrics(days)
     return {"status": "success", "data": data}
 
 @router.get("/analytics", dependencies=[Depends(require_admin)])

@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/badge/Redis-cache_(tùy_chọn)-DC382D?logo=redis&logoColor=white" alt="Redis">
     <img src="https://img.shields.io/badge/Embedding-BGE--M3-FF6F00" alt="BGE-M3">
     <img src="https://img.shields.io/badge/LLM-Gemini_3.6_Flash-4285F4?logo=google&logoColor=white" alt="Gemini">
-    <img src="https://img.shields.io/badge/tests-737_pytest-success" alt="Tests">
+    <img src="https://img.shields.io/badge/tests-778_pytest-success" alt="Tests">
   </p>
 
 </div>
@@ -275,7 +275,7 @@ docker compose logs -f scheduler
 
 ```bash
 pip install -r requirements-dev.txt
-python -B -m pytest -p no:cacheprovider -q       # 737 test
+python -B -m pytest -p no:cacheprovider -q       # 778 test
 ```
 
 * **Test** (`tests/`) không gọi dịch vụ ngoài: MongoDB thay bằng mongomock trong bộ nhớ, không dùng Redis và `.env`, mọi lời gọi Gemini, embedding, QStash, Cloudinary đều được thay thế. Phạm vi: công thức chấm điểm, forensics, trích xuất kỹ năng, chấm lại, webhook thanh toán, phân quyền, workflow đơn, file riêng tư, scheduler, các script dữ liệu và các script thực nghiệm.
