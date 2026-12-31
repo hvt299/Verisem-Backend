@@ -124,7 +124,7 @@ Snapshot `backup_pre_reset_20261231_151526` (31/12/2026) is the same data after
 `scripts/retime_demo_data.py --apply` (dates close to the defence, 101 expired jobs open again),
 `scripts/seed_interviews.py --apply` (43 interview rounds, 52 scorecards) and
 `scripts/migrate_blog_posts.py --apply --reset-views`. Scores do not use any of these fields, so every
-result below is unchanged on it. This one and `20261207_235037` are kept in `backups/`; the older ones
+result below is unchanged on it. Only this one is kept in `backups/`; the older ones
 listed here are in the git history.
 
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
