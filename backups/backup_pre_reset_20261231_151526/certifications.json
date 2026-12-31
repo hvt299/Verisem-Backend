@@ -1,0 +1,122 @@
+[
+  {
+    "_id": "6ad74aa6262e4e611a8b8dcd",
+    "canonical_name": "AWS Certified Solutions Architect",
+    "aliases": [
+      "aws"
+    ],
+    "issuer": "Amazon Web Services"
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dce",
+    "canonical_name": "PMP (Project Management Professional)",
+    "aliases": [
+      "pmp"
+    ],
+    "issuer": "PMI"
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dcf",
+    "canonical_name": "Certified ScrumMaster (CSM)",
+    "aliases": [
+      "csm"
+    ],
+    "issuer": "Scrum Alliance"
+  },
+  {
+    "_id": "6ad74aa6262e4e611a8b8dd0",
+    "canonical_name": "Cisco Certified Network Associate (CCNA)",
+    "aliases": [
+      "ccna"
+    ],
+    "issuer": "Cisco"
+  },
+  {
+    "_id": "6ad74aa7262e4e611a8b8dd1",
+    "canonical_name": "Microsoft Certified: Azure Solutions Architect Expert",
+    "aliases": [
+      "azure"
+    ],
+    "issuer": "Microsoft"
+  },
+  {
+    "_id": "6ad74aa7262e4e611a8b8dd2",
+    "canonical_name": "Google Cloud Professional Cloud Architect",
+    "aliases": [
+      "gcp"
+    ],
+    "issuer": "Google"
+  },
+  {
+    "_id": "6ad74aa7262e4e611a8b8dd3",
+    "canonical_name": "ITIL Foundation",
+    "aliases": [
+      "itil"
+    ],
+    "issuer": "Axelos"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd4",
+    "canonical_name": "CISSP",
+    "aliases": [
+      "cissp"
+    ],
+    "issuer": "ISC2"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd5",
+    "canonical_name": "Certified Ethical Hacker (CEH)",
+    "aliases": [
+      "ceh"
+    ],
+    "issuer": "EC-Council"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd6",
+    "canonical_name": "CompTIA Security+",
+    "aliases": [
+      "comptia"
+    ],
+    "issuer": "CompTIA"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd7",
+    "canonical_name": "IELTS",
+    "aliases": [
+      "ielts"
+    ],
+    "issuer": "British Council"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd8",
+    "canonical_name": "TOEIC",
+    "aliases": [
+      "toeic"
+    ],
+    "issuer": "ETS"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dd9",
+    "canonical_name": "JLPT N1",
+    "aliases": [
+      "jlpt"
+    ],
+    "issuer": "Japan Foundation"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8dda",
+    "canonical_name": "JLPT N2",
+    "aliases": [
+      "jlpt"
+    ],
+    "issuer": "Japan Foundation"
+  },
+  {
+    "_id": "6ad74aa8262e4e611a8b8ddb",
+    "canonical_name": "JLPT N3",
+    "aliases": [
+      "jlpt"
+    ],
+    "issuer": "Japan Foundation"
+  }
+]
