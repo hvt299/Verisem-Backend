@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/badge/Redis-cache_(tùy_chọn)-DC382D?logo=redis&logoColor=white" alt="Redis">
     <img src="https://img.shields.io/badge/Embedding-BGE--M3-FF6F00" alt="BGE-M3">
     <img src="https://img.shields.io/badge/LLM-Gemini_3.6_Flash-4285F4?logo=google&logoColor=white" alt="Gemini">
-    <img src="https://img.shields.io/badge/tests-518_pytest-success" alt="Tests">
+    <img src="https://img.shields.io/badge/tests-778_pytest-success" alt="Tests">
   </p>
 
 </div>
@@ -74,7 +74,7 @@ Phiên bản lấy từ `requirements.txt` (mọi gói đều được ghim đú
 ### 2.1. Kiến trúc phân lớp
 
 ```text
-routers (12 router, ~170 endpoint dưới /api/v1)
+routers (14 router, 237 endpoint dưới /api/v1)
    └─ services (nghiệp vụ, AI engine)  ──>  repositories (truy cập MongoDB)
 core: cấu hình, JWT, link file riêng tư · middleware: rate limit, gói cước · scheduler.py: cron
 ```
@@ -171,7 +171,7 @@ Mọi truy vấn của HR được lọc theo `company_id`; quyền của gói c
 Các tác vụ định kỳ nằm trong `app/scheduler.py` và chạy trong **một process riêng** (`python -m app.scheduler`), không chạy trong các worker web. Mỗi lần chạy giữ một khóa trong collection `scheduler_runs` (một bản ghi cho mỗi tác vụ và mỗi phút), nên lỡ có hai scheduler thì tác vụ vẫn chỉ chạy một lần.
 
 * `auto_expire_jobs`: mỗi giờ, chuyển tin tuyển dụng quá hạn nộp sang `expired`.
-* `auto_downgrade_subscriptions`: 00:00 UTC hằng ngày, chuyển gói đã quá `period_end` sang `expired` (chủ gói về gói Free).
+* `auto_downgrade_subscriptions`: 00:00 UTC hằng ngày, chuyển gói đã quá `period_end` sang `expired`; có gói đặt trước thì gói đó bắt đầu, không thì chủ gói về gói Free.
 * `auto_expire_stale_applications`: 01:00 UTC hằng ngày, đơn "Mới"/"Đang xem xét" của tin đã đóng hoặc hết hạn quá 30 ngày chuyển sang "Hết hạn".
 * `cleanup_audit_logs`: 02:00 UTC Chủ Nhật, xóa nhật ký cũ hơn 90 ngày.
 
@@ -189,20 +189,21 @@ Mỗi worker giữ một bản cấu hình hệ thống và từ điển kỹ n�
 
 ## 3. Danh mục API
 
-170 route: 168 dưới `/api/v1` (12 router) và 2 health check (`GET /`, `GET /ping`). Danh sách đầy đủ có ở Swagger UI (`/docs`).
+239 route: 237 dưới `/api/v1` (14 router) và 2 health check (`GET /`, `GET /ping`). Danh sách đầy đủ có ở Swagger UI (`/docs`).
 
 | Router (tiền tố) | Số route | Chức năng chính | Ví dụ |
 | :--- | :---: | :--- | :--- |
-| `auth` (`/api/v1/auth`) | 13 | Đăng ký, xác thực email, đăng nhập (mật khẩu, Google, LinkedIn), quên mật khẩu, hồ sơ, xóa tài khoản | `POST /login` (đặt cookie `token` httpOnly), `GET /me` |
-| `admin` | 44 | Duyệt công ty, người dùng, kỹ năng, địa giới, gói cước, cấu hình, blog, ticket, báo cáo vi phạm, nhật ký, thống kê | `PUT /admin/system/settings`, `PATCH /admin/companies/{id}/verify` |
-| `jobs` | 14 | Tạo/sửa tin, phân công, bảng xếp hạng, xuất CSV, danh sách công khai, chấm lại | `GET /jobs/{id}/ranking`, `POST /jobs/{id}/rescore` |
-| `cv` | 19 | Kho hồ sơ của công ty, ghép CV vào tin, đổi trạng thái đơn, câu hỏi phỏng vấn AI, săn ứng viên | `POST /cv/map-batch`, `PATCH /cv/applications/{id}`, `POST /cv/talent-pool/discover` |
-| `apply` | 31 | Thư viện CV, nộp/rút đơn, tự chấm điểm, AI Mentor, việc gợi ý, việc/công ty đã lưu, thông báo | `POST /apply/library/upload`, `POST /apply/self-score` |
-| `companies` | 15 | Hồ sơ công ty, tra mã số thuế, KYC, thành viên, lời mời, phòng ban, trang công khai | `GET /companies/lookup-tax/{tax_code}` |
+| `auth` (`/api/v1/auth`) | 21 | Đăng ký, xác thực email, đăng nhập (mật khẩu, Google, LinkedIn), quên mật khẩu, hồ sơ, xóa tài khoản | `POST /login` (đặt cookie `token` httpOnly), `GET /me` |
+| `admin` | 50 | Duyệt công ty, người dùng, kỹ năng, địa giới, gói cước, báo giá gói riêng, cấu hình, cẩm nang (nháp, hẹn giờ, lưu trữ, khôi phục), ticket, báo cáo vi phạm, nhật ký, thống kê | `PUT /admin/system/settings`, `PATCH /admin/companies/{id}/verify` |
+| `jobs` | 19 | Tạo/sửa tin, phân công, bảng xếp hạng, xuất CSV, danh sách công khai, chấm lại | `GET /jobs/{id}/ranking`, `POST /jobs/{id}/rescore` |
+| `cv` | 30 | Kho hồ sơ của công ty, ghép CV vào tin, đổi trạng thái đơn, câu hỏi phỏng vấn AI, săn ứng viên | `POST /cv/map-batch`, `PATCH /cv/applications/{id}`, `POST /cv/talent-pool/discover` |
+| `apply` | 42 | Thư viện CV, nộp/rút đơn, tự chấm điểm, AI Mentor, việc gợi ý, việc/công ty đã lưu, thông báo | `POST /apply/library/upload`, `POST /apply/self-score` |
+| `companies` | 30 | Hồ sơ công ty, tra mã số thuế, KYC, thành viên, lời mời, phòng ban, trang công khai | `GET /companies/lookup-tax/{tax_code}` |
 | `company-reviews` | 6 | Đánh giá trải nghiệm tuyển dụng của ứng viên, phản hồi của chủ công ty, ẩn đánh giá | `PUT /company-reviews/company/{id}/me` |
-| `interviews` | 5 | Vòng phỏng vấn (lên lịch, dời, hủy, email mời) và phiếu đánh giá | `POST /interviews/` |
-| `subscriptions` | 8 | Gói cước, thanh toán VietQR, đơn hàng, webhook SePay | `POST /subscriptions/checkout/{plan_code}` |
-| `system` | 11 | Dữ liệu danh mục, blog công khai, báo cáo vi phạm, ticket hỗ trợ, thống kê công khai | `GET /system/skills` |
+| `interviews` | 9 | Vòng phỏng vấn (lên lịch, dời, hủy, email mời) và phiếu đánh giá | `POST /interviews/` |
+| `subscriptions` | 12 | Gói cước, xem trước số tiền khi đổi gói, đặt trước gói, yêu cầu báo giá, thanh toán VietQR, đơn hàng, webhook SePay | `POST /subscriptions/checkout/{plan_code}` |
+| `system` | 15 | Dữ liệu danh mục, cẩm nang công khai, báo cáo vi phạm, ticket hỗ trợ, thống kê công khai | `GET /system/skills` |
+| `search` | 1 | Tìm nhanh (`Ctrl+K`), kết quả theo đúng quyền của người gọi | `GET /search/quick?q=...` |
 | `upload` | 1 | Tải file (công khai hoặc `?private=true`) | `POST /upload` |
 | `files` | 1 | Mở file riêng tư bằng link có hạn | `GET /files/view?token=...` |
 
@@ -228,7 +229,7 @@ pip install -r requirements.txt
 cp .env.example .env                    # rồi điền các giá trị
 ```
 
-`.env.example` liệt kê đủ biến môi trường, nhóm theo chức năng: ứng dụng/CORS (`ENVIRONMENT`, `ALLOWED_ORIGINS`, `FRONTEND_URL`, `BACKEND_URL`, `PROXY_SHARED_SECRET`), cơ sở dữ liệu (`MONGO_URL`, `MONGO_DB_NAME`, `REDIS_URL`), xác thực (`JWT_SECRET`, `GOOGLE_CLIENT_ID`, LinkedIn, Turnstile), email (Brevo), Cloudinary, AI (`GEMINI_API_KEY`, `COLAB_API_URL`), QStash, SePay và tiến trình (`SCHEDULER_MODE`, `RUN_SCHEDULER`, `WEB_CONCURRENCY`). `PROXY_SHARED_SECRET` phải trùng giá trị bên web; `BACKEND_URL` là địa chỉ công khai của API (dùng trong link xem file riêng tư).
+`.env.example` liệt kê đủ biến môi trường, nhóm theo chức năng: ứng dụng/CORS (`ENVIRONMENT`, `ALLOWED_ORIGINS`, `FRONTEND_URL`, `BACKEND_URL`, `PROXY_SHARED_SECRET`), cơ sở dữ liệu (`MONGO_URL`, `MONGO_DB_NAME`, `REDIS_URL`), xác thực (`JWT_SECRET`, `GOOGLE_CLIENT_ID`, LinkedIn, Turnstile), email (Brevo), Cloudinary, AI (`GEMINI_API_KEY`, `COLAB_API_URL`, `EMBEDDING_API_KEY`), QStash, SePay và tiến trình (`SCHEDULER_MODE`, `RUN_SCHEDULER`, `WEB_CONCURRENCY`). `PROXY_SHARED_SECRET` phải trùng giá trị bên web; `BACKEND_URL` là địa chỉ công khai của API (dùng trong link xem file riêng tư).
 
 ### Dữ liệu ban đầu
 
@@ -239,7 +240,14 @@ python -m scripts.seed_initial_master_data
 python scripts/admin_cli.py --create-user --email admin@example.com --password "..." --name "Quản trị viên" --role admin
 ```
 
-Các script ghi dữ liệu khác (`migrate_*`, `privatize_existing_files.py`, `reextract_skills.py`, `retime_demo_data.py`, ...) mặc định chỉ chạy thử, thêm `--apply` mới ghi. `scripts/backup_collections.py` sao lưu toàn bộ DB (chỉ đọc) vào `backups/`.
+Các script ghi dữ liệu khác (`migrate_*`, `privatize_existing_files.py`, `reextract_skills.py`, `retime_demo_data.py`, `seed_interviews.py`, ...) mặc định chỉ chạy thử, thêm `--apply` mới ghi. `scripts/backup_collections.py` sao lưu toàn bộ DB (chỉ đọc) vào `backups/`.
+
+Dữ liệu demo gắn với ngày: trước buổi trình bày, chạy hai lệnh sau với cùng một ngày để hồ sơ ứng tuyển, đánh giá công ty và lịch phỏng vấn mẫu dời theo. Chạy lại nhiều lần không tạo bản ghi trùng.
+
+```bash
+python -B scripts/retime_demo_data.py --anchor 2027-01-08 --apply
+python -B scripts/seed_interviews.py  --anchor 2027-01-08 --apply
+```
 
 ### Khởi chạy
 
@@ -267,7 +275,7 @@ docker compose logs -f scheduler
 
 ```bash
 pip install -r requirements-dev.txt
-python -B -m pytest -p no:cacheprovider -q       # 518 test
+python -B -m pytest -p no:cacheprovider -q       # 778 test
 ```
 
 * **Test** (`tests/`) không gọi dịch vụ ngoài: MongoDB thay bằng mongomock trong bộ nhớ, không dùng Redis và `.env`, mọi lời gọi Gemini, embedding, QStash, Cloudinary đều được thay thế. Phạm vi: công thức chấm điểm, forensics, trích xuất kỹ năng, chấm lại, webhook thanh toán, phân quyền, workflow đơn, file riêng tư, scheduler, các script dữ liệu và các script thực nghiệm.
@@ -281,14 +289,14 @@ python -B -m pytest -p no:cacheprovider -q       # 518 test
 ```text
 Verisem-Backend/
 ├── app/
-│   ├── main.py                 # Khởi tạo FastAPI: CORS, rate limit, middleware link file, 12 router, lifespan
+│   ├── main.py                 # Khởi tạo FastAPI: CORS, rate limit, middleware link file, 14 router, lifespan
 │   ├── scheduler.py            # 4 tác vụ định kỳ, chạy bằng python -m app.scheduler
 │   ├── core/                   # env, security (JWT), file_links (link file riêng tư), html_sanitizer, errors
 │   ├── database/config.py      # Kết nối Motor/MongoDB, Redis, tên collection
 │   ├── middleware/             # rate_limit (SlowAPI), subscription (quyền gói cước, credit)
 │   ├── repositories/           # Truy cập dữ liệu, mỗi collection một repository
-│   ├── routers/                # 12 router: auth, admin, job, cv, applicant (apply), company, company_review,
-│   │                           #   interview, subscription, system, upload, file
+│   ├── routers/                # 14 router: auth, admin, job, cv, applicant (apply), company, company_workspace,
+│   │                           #   company_review, interview, search, subscription, system, upload, file
 │   ├── schemas/                # Pydantic DTO và enum
 │   └── services/               # Nghiệp vụ và AI engine (nlp_engine, vector_engine, document_forensics,
 │       │                       #   llm_service, career_timeline, ai_scoring_service, rescore, talent discovery, ...)
@@ -297,7 +305,7 @@ Verisem-Backend/
 │                               #   và benchmark Chương 4
 ├── scripts/                    # Seed, migration, sao lưu/khôi phục, start.sh, notebook BGE-M3
 ├── experiments/                # Script thực nghiệm Chương 4
-├── backups/                    # Bản sao lưu DB mới nhất (dữ liệu demo) cho thực nghiệm và Docker Compose
+├── backups/                    # Bản sao lưu DB (dữ liệu demo), bản mới nhất dùng cho thực nghiệm và Docker Compose
 ├── tests/                      # pytest
 ├── docs/                       # Tài liệu phụ (bảo vệ WAF, thay đổi gói cước, ...)
 ├── Dockerfile, docker-compose.yml

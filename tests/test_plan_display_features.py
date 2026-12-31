@@ -59,3 +59,14 @@ def test_sync_is_a_dry_run_by_default_and_only_touches_display_features(db):
     doc = run(db.subscription_plans.find_one({"_id": oid}))
     assert doc["display_features"] == ["Xem điểm số độ khớp (10 lần/ngày)"] and doc["price"] == 49000
     assert run(mod.sync(db, wanted, apply=True, log=lambda *_: None))["unchanged"] == 1
+
+
+def test_sync_also_brings_the_plan_description_up_to_date(db):
+    mod = _script()
+    run(db.subscription_plans.insert_one({"plan_code": "app_vip_monthly", "price": 149000, "description": "old",
+                                          "display_features": ["x"]}))
+    report = run(mod.sync(db, {"app_vip_monthly": ["x"]}, apply=True, log=lambda *_: None,
+                          descriptions={"app_vip_monthly": "new"}))
+    doc = run(db.subscription_plans.find_one({"plan_code": "app_vip_monthly"}))
+    assert report["changed"] == ["app_vip_monthly"]
+    assert doc["description"] == "new" and doc["display_features"] == ["x"] and doc["price"] == 149000

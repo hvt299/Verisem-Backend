@@ -28,7 +28,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Verise
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from app.services.vector_engine import compress_jd_data  # noqa: E402
+from app.services.vector_engine import compress_jd_data, embedding_headers  # noqa: E402
 
 VECTOR_DIM = 1024
 RETRIES = 3
@@ -100,7 +100,7 @@ async def main(args):
     url = args.url or os.getenv("COLAB_API_URL", "")
     if not url:
         sys.exit("COLAB_API_URL is not set (use --url).")
-    async with httpx.AsyncClient(headers={"ngrok-skip-browser-warning": "1"}) as http:
+    async with httpx.AsyncClient(headers={"ngrok-skip-browser-warning": "1", **embedding_headers()}) as http:
         embed = make_colab_embedder(url, http)
         probe = await embed("kiểm tra kết nối BGE-M3")
         if not is_valid_embedding(probe):

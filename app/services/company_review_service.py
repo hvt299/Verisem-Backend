@@ -109,6 +109,11 @@ async def upsert_review(user_id: str, company_id: str, rating: int, comment: Opt
             "company_id": company_id, "applicant_user_id": user_id, "rating": rating, "comment": comment,
             "reply": None, "created_at": now, "updated_at": now, "deleted_at": None,
         })
+        # Reviews are anonymous: the notification does not say who wrote it.
+        from app.services.notify import job_hr_ids, notify
+        await notify(await job_hr_ids({"company_id": company_id}), "Công ty có đánh giá mới",
+                     f"Một ứng viên đã đánh giá {rating}/5 sao. Bạn có thể trả lời công khai.", f"/companies/{company_id}",
+                     entity={"type": "company", "id": company_id})
     await refresh_company_rating(company_id)
     return await my_review(user_id, company_id)
 

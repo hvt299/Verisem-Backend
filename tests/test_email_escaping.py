@@ -31,7 +31,7 @@ def _assert_inert(html):
 
 def test_status_notification_escapes_name_title_and_message():
     t = _Tasks()
-    es.send_notification_email(t, "a@example.com", EVIL, EVIL, "Phỏng vấn", EVIL, "app1")
+    es.send_notification_email(t, "a@example.com", EVIL, EVIL, EVIL, "Đề nghị", EVIL)
     _assert_inert(t.html)
 
 

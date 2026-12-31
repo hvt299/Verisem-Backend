@@ -192,4 +192,4 @@ def test_active_job_quota_counts_the_whole_company(pool, client, monkeypatch):
 
     r = client.get("/api/v1/jobs/quota/active", headers=pool["member_h"])
 
-    assert r.json() == {"active_jobs": 2, "max_active_jobs": 3}
+    assert r.json() == {"active_jobs": 2, "max_active_jobs": 3, "grace": None}

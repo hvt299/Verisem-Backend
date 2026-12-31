@@ -16,6 +16,7 @@ class ApplicantProfileRepository(BaseRepository):
         match_query = {
             "deleted_at": None,
             "is_searchable": True,
+            "hidden_from_company_ids": {"$ne": job_data.get("company_id")},
         }
 
         job_salary = job_data.get("salary")

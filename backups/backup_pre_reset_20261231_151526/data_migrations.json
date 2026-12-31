@@ -1,0 +1,25 @@
+[
+  {
+    "_id": "sec06_privatize_files",
+    "files_moved": 53,
+    "last_run_at": "2026-12-07 10:31:49.307000"
+  },
+  {
+    "_id": "skills_reextract_20261207",
+    "cvs_changed": 29,
+    "last_run_at": "2026-12-07 16:50:15.762000"
+  },
+  {
+    "_id": "retime_demo_data",
+    "anchor": "2026-12-31",
+    "history_done": true,
+    "last_run_at": "2026-12-31 08:06:58.333000",
+    "runs": [
+      {
+        "at": "2026-12-31 08:06:58.333000",
+        "anchor": "2026-12-31",
+        "documents": 2470
+      }
+    ]
+  }
+]

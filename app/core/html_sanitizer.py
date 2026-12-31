@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 
 import nh3
@@ -26,3 +27,29 @@ def sanitize_rich_html(value: Optional[str]) -> Optional[str]:
         link_rel="noopener noreferrer",
         filter_style_properties=RICH_TEXT_STYLE_PROPERTIES,
     )
+
+
+# Articles only: pictures the admin uploaded from the editor (Cloudinary), with a caption. Another
+# host could change the picture later or count the readers.
+ARTICLE_IMAGE_HOST = "https://res.cloudinary.com/"
+
+
+def _article_attribute(tag: str, name: str, value: str) -> Optional[str]:
+    if tag == "img" and name == "src":
+        return value if value.startswith(ARTICLE_IMAGE_HOST) else None
+    if tag == "figure" and name == "class":
+        return "image"
+    return value
+
+
+def sanitize_article_html(value: Optional[str]) -> str:
+    html = nh3.clean(
+        value or "",
+        tags=RICH_TEXT_TAGS | {"figure", "img", "figcaption"},
+        attributes={**RICH_TEXT_ATTRIBUTES, "img": {"src", "alt", "width", "height"}, "figure": {"class"}},
+        attribute_filter=_article_attribute,
+        url_schemes={"http", "https", "mailto"},
+        link_rel="noopener noreferrer",
+        filter_style_properties=RICH_TEXT_STYLE_PROPERTIES,
+    )
+    return re.sub(r"<img(?![^>]*\ssrc=)[^>]*>", "", html)  # a picture whose address was refused

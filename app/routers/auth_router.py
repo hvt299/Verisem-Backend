@@ -1,9 +1,9 @@
 import os
-from typing import List, Optional
+from typing import List, Literal, Optional
 import re
-from fastapi import APIRouter, Depends, Body, BackgroundTasks, Request, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, Body, BackgroundTasks, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.middleware.rate_limit import limiter, user_key, client_ip
 from app.schemas.common_schema import UserRole
@@ -11,8 +11,9 @@ from app.schemas.user_schema import UserCreate
 from app.schemas.auth_schema import UserLogin, Token
 from app.schemas.shared_schema import LocationDetail
 from app.core.security import (
-    CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, ACCESS_TOKEN_EXPIRE_MINUTES,
+    CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, TOKEN_ACCESS, decode_token, session_minutes,
 )
+from app.services import account_data, company_closing, consent, cv_files, data_rights
 from app.services.domain.auth_service import AuthService
 from app.services.industry_codes import check_company_industries, check_industry
 
@@ -40,6 +41,11 @@ class RegisterRequest(UserCreate):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    language: Optional[Literal["vi", "en"]] = Field(default=None, description="Ngôn ngữ đang chọn trên web, dùng cho email")
+    terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
+    privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
+    ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
+    marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
     cf_turnstile_response: Optional[str] = Field(default=None, description="Token xác minh Cloudflare Turnstile")
 
     @field_validator("industries")
@@ -69,9 +75,14 @@ class ProfileUpdate(BaseModel):
     industry_specific_data: Optional[dict] = None
     external_cv_links: Optional[list[ExternalCVLinkDTO]] = None
     is_searchable: Optional[bool] = None
+    hidden_from_company_ids: Optional[List[str]] = Field(default=None, max_length=50, description="Công ty không được thấy tôi khi săn ứng viên")
+    email_prefs: Optional[dict[Literal["messages", "interview_reminders", "saved_jobs", "job_changes"], bool]] = Field(
+        default=None, description="Email được nhận; loại không ghi là vẫn nhận")
+    job_alerts: Optional[bool] = Field(default=None, description="Nhận email việc phù hợp mỗi tuần")
     headline: Optional[str] = None
     expected_salary_min: Optional[int] = None
     expected_salary_max: Optional[int] = None
+    language: Optional[Literal["vi", "en"]] = None
 
 class PasswordChange(BaseModel):
     current_password: str
@@ -110,6 +121,11 @@ class SocialAuthRequest(BaseModel):
     address: Optional[str] = Field(default=None)
     website: Optional[str] = Field(default=None)
     invite_token: Optional[str] = Field(default=None, description="Token từ email mời")
+    language: Optional[Literal["vi", "en"]] = Field(default=None, description="Ngôn ngữ đang chọn trên web, dùng cho email")
+    terms_accepted: Optional[bool] = Field(default=None, description="Đồng ý Điều khoản dịch vụ. Server lưu từng lựa chọn kèm thời điểm và phiên bản.")
+    privacy_accepted: Optional[bool] = Field(default=None, description="Đồng ý xử lý dữ liệu cá nhân theo Chính sách Quyền riêng tư.")
+    ai_transfer_accepted: Optional[bool] = Field(default=None, description="Ứng viên đồng ý gửi nội dung CV tới dịch vụ AI ở nước ngoài.")
+    marketing_consent: Optional[bool] = Field(default=None, description="Đồng ý nhận tin tư vấn (tùy chọn).")
 
     @field_validator("industries")
     def validate_industries(cls, v):
@@ -147,7 +163,7 @@ def set_auth_cookie(response: Response, token: str) -> None:
         httponly=True,
         secure=is_secure,
         samesite="lax",
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # same lifetime as the JWT inside
+        max_age=session_minutes(decode_token(token, TOKEN_ACCESS).get("role")) * 60,  # same lifetime as the JWT inside
         path="/"
     )
 
@@ -231,7 +247,81 @@ async def get_current_user_profile(current_user: CurrentUser = Depends(get_curre
         "avatar_url": profile_data["avatar_url"],
         "role": profile_data["role"],
         "company_id": profile_data["company_id"],
+        "language": profile_data["language"],
+        "policy": profile_data["policy"],
+        "processing_stopped_at": profile_data["processing_stopped_at"],
+        "company_closes_at": await company_closing.closes_at(current_user),
     }
+
+
+class ConsentBody(BaseModel):
+    purposes: List[str] = Field(default=[], max_length=10)
+
+
+@router.post("/me/consents", tags=["Profile"])
+async def accept_policy(payload: ConsentBody, current_user: CurrentUser = Depends(get_current_user)):
+    return await consent.accept(current_user.id, payload.purposes)
+
+
+@router.post("/me/policy-seen", tags=["Profile"])
+async def policy_seen(current_user: CurrentUser = Depends(get_current_user)):
+    await consent.notice_seen(current_user.id)
+    return {"status": "success"}
+
+
+async def _applicant_only(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    if current_user.role != UserRole.APPLICANT.value:
+        raise HTTPException(status_code=403, detail="Chức năng này dành cho tài khoản ứng viên")
+    return current_user
+
+
+@router.post("/me/processing/stop", tags=["Profile"])
+async def stop_processing(current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.stop(current_user)
+
+
+@router.post("/me/processing/resume", tags=["Profile"])
+async def resume_processing(payload: ConsentBody, current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.resume(current_user, payload.purposes)
+
+
+@router.post("/me/erase", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def erase_my_data(request: Request, response: Response, current_user: CurrentUser = Depends(_applicant_only)):
+    return await data_rights.erase(current_user)
+
+class EmailChangeRequest(BaseModel):
+    new_email: EmailStr
+    password: str = Field(..., max_length=200)
+
+
+class EmailChangeConfirm(BaseModel):
+    token: str = Field(..., max_length=2000)
+
+
+@router.post("/me/email", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def change_email(request: Request, response: Response, payload: EmailChangeRequest, background_tasks: BackgroundTasks,
+                       current_user: CurrentUser = Depends(get_current_user)):
+    return await account_data.request_email_change(current_user.id, str(payload.new_email), payload.password, background_tasks)
+
+
+@router.post("/confirm-email-change", tags=["Profile"])
+@limiter.limit("20/hour")
+async def confirm_email_change(request: Request, response: Response, payload: EmailChangeConfirm, background_tasks: BackgroundTasks):
+    """Opened from the new mailbox, signed in or not. POST: a mail scanner that opens links changes nothing."""
+    result = await account_data.confirm_email_change(payload.token, background_tasks)
+    response.delete_cookie(key="token", path="/")
+    return result
+
+
+@router.get("/me/data", tags=["Profile"])
+@limiter.limit("5/hour", key_func=user_key)
+async def download_my_data(request: Request, background_tasks: BackgroundTasks, current_user: CurrentUser = Depends(get_current_user)):
+    path = await account_data.export(current_user.id)
+    background_tasks.add_task(cv_files.remove, path)
+    return FileResponse(path, media_type="application/zip", filename="verisem_du_lieu_cua_toi.zip", background=background_tasks)
+
 
 @router.delete("/me/anonymize", status_code=200, tags=["Profile"])
 async def anonymize_account(current_user: CurrentUser = Depends(get_current_user)):

@@ -58,6 +58,7 @@ class Collections:
     REPORTS = "reports"
     SUPPORT_TICKETS = "support_tickets"
     BLOG_POSTS = "blog_posts"
+    PLAN_QUOTES = "plan_quotes"
 
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "verisem")
 
@@ -74,6 +75,8 @@ async def connect_to_mongo():
             name="ttl_90_days_audit_logs"
         )
 
+        await db_instance.db[Collections.BLOG_POSTS].create_index("slug", unique=True, name="uniq_blog_slug")
+
         # Billing indexes
         orders = db_instance.db[Collections.ORDERS]
         await orders.create_index("order_code", unique=True, name="uniq_order_code")
@@ -86,6 +89,9 @@ async def connect_to_mongo():
         await db_instance.db[Collections.SUBSCRIPTIONS].create_index(
             [("owner_type", 1), ("owner_id", 1)], unique=True, name="uniq_active_subscription",
             partialFilterExpression={"status": "active"}
+        )
+        await db_instance.db[Collections.SUBSCRIPTIONS].create_index(
+            [("owner_type", 1), ("owner_id", 1), ("status", 1)], name="owner_status"
         )
         await db_instance.db[Collections.CREDIT_GRANTS].create_index(
             [("owner_type", 1), ("owner_id", 1), ("expires_at", 1)], name="owner_expires"

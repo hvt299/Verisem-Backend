@@ -58,12 +58,13 @@ def test_export_returns_the_ranking_as_csv(client, db, make_user, monkeypatch):
     assert r.headers["content-type"].startswith("text/csv")
     assert "attachment" in r.headers["content-disposition"]
     rows = _rows(r)
-    assert rows[0][:3] == ["Hạng", "Họ tên", "Email"]
+    col = {name: i for i, name in enumerate(rows[0])}
     names = [row[1] for row in rows[1:]]
     assert names == ["An", "Cuong", "Binh", "'=HYPERLINK(evil)"]  # by score, own company, not deleted
-    assert rows[1][0] == "1" and rows[1][7] == "81.5"
-    assert rows[2][14] == "Có"  # fraud warning column
-    assert rows[1][15] == "2026-12-01 09:30"
+    assert rows[1][col["Hạng"]] == "1" and rows[1][col["Tổng điểm"]] == "81.5"
+    assert rows[2][col["Cảnh báo gian lận"]] == "Có"
+    assert rows[1][col["Trạng thái"]] == "Mới nộp"
+    assert rows[1][col["Ngày nộp"]] == "01/12/2026 16:30"  # 09:30 UTC in Vietnam time
 
 
 def test_formula_like_cells_are_neutralised(client, db, make_user, monkeypatch):

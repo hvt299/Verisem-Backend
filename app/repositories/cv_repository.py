@@ -28,4 +28,4 @@ class CVRepository(BaseRepository):
         cursor = db[cls.collection_name].find(query, projection).sort("created_at", -1)
         if limit:
             cursor = cursor.limit(limit)
-        return await cursor.to_list(length=limit)
+        return await cursor.to_list(length=limit or None)  # limit=0 means all; Motor reads length=0 as no rows

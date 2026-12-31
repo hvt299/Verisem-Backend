@@ -18,6 +18,8 @@ from app.repositories.user_repository import UserRepository
 JWT_SECRET = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRATION_MINUTES", 1440))
+# An admin session reaches every company and applicant, so it is short.
+ADMIN_TOKEN_EXPIRE_MINUTES = int(os.getenv("ADMIN_SESSION_MINUTES") or 120)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -46,8 +48,9 @@ def get_password_hash(password: str):
 TOKEN_ACCESS = "access"
 TOKEN_EMAIL_VERIFY = "email_verify"
 TOKEN_INVITE = "invite"
+TOKEN_EMAIL_CHANGE = "email_change"
 TOKEN_FILE = "file"  # SEC-06: short-lived link to a private file (app/core/file_links.py)
-_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE, TOKEN_FILE)
+_TOKEN_PURPOSES = (TOKEN_ACCESS, TOKEN_EMAIL_VERIFY, TOKEN_INVITE, TOKEN_EMAIL_CHANGE, TOKEN_FILE)
 
 
 def _signing_key(purpose: str) -> bytes:
@@ -83,8 +86,12 @@ def build_token_payload(user: dict) -> dict:
         "tv": int(user.get("token_version") or 0),
     }
 
+def session_minutes(role: Optional[str]) -> int:
+    return min(ADMIN_TOKEN_EXPIRE_MINUTES, ACCESS_TOKEN_EXPIRE_MINUTES) if role == UserRole.ADMIN.value else ACCESS_TOKEN_EXPIRE_MINUTES
+
+
 def create_access_token(data: dict):
-    return encode_token(TOKEN_ACCESS, data, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    return encode_token(TOKEN_ACCESS, data, timedelta(minutes=session_minutes(data.get("role"))))
 
 
 def token_from_request(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = None) -> Optional[str]:
@@ -267,7 +274,9 @@ async def get_cv_scope_filter(current_user: CurrentUser = Depends(get_current_us
         "cv_snapshot.cv_document_id", {"company_id": current_user.company_id, "job_id": {"$in": job_ids}}
     ) if job_ids else []
     object_ids = [ObjectId(c) for c in cv_ids if c and ObjectId.is_valid(c)]
-    scope["$or"] = [{"uploaded_by_user_id": current_user.id}, {"_id": {"$in": object_ids}}]
+    scope["$or"] = [{"uploaded_by_user_id": current_user.id}, {"_id": {"$in": object_ids}},
+                    # a newer version of a CV placed in one of their jobs (L7)
+                    {"previous_versions.cv_id": {"$in": [str(o) for o in object_ids]}}]
     return scope
 
 

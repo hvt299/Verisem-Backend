@@ -19,7 +19,7 @@ import asyncio
 import logging
 
 from app.database.config import connect_to_mongo, close_mongo_connection
-from app.routers import auth_router, cv_router, job_router, admin_router, applicant_router, company_router, company_review_router, system_router, interview_router, subscription_router
+from app.routers import auth_router, cv_router, job_router, admin_router, applicant_router, company_router, company_workspace_router, company_review_router, system_router, interview_router, search_router, subscription_router
 from app.routers.upload_router import router as upload_router
 from app.routers.file_router import router as file_router
 from app.core.file_links import PrivateFileLinkMiddleware
@@ -81,6 +81,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Failed-Files"],  # read by the web app after a download
 )
 
 app.include_router(auth_router.router)
@@ -88,11 +89,13 @@ app.include_router(admin_router.router)
 app.include_router(job_router.router)
 app.include_router(cv_router.router)
 app.include_router(applicant_router.router)
+app.include_router(company_workspace_router.router)
 app.include_router(company_router.router)
 app.include_router(company_review_router.router)
 app.include_router(upload_router)
 app.include_router(file_router)
 app.include_router(system_router.router)
+app.include_router(search_router.router)
 app.include_router(interview_router.router)
 app.include_router(subscription_router.router)
 

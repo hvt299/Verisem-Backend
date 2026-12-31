@@ -36,7 +36,7 @@ def billing(client, db, monkeypatch):
 
     applied = []
 
-    async def apply_plan(cls, snapshot, owner_type, owner_id, actor_id, reason=None, order_id=None, session=None):
+    async def apply_plan(cls, snapshot, owner_type, owner_id, actor_id, reason=None, order_id=None, change=None, session=None):
         applied.append(order_id)
         return "Kích hoạt gói thành công"
 

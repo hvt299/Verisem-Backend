@@ -2,7 +2,6 @@ from typing import Optional
 from datetime import datetime, timezone
 import re
 import math
-import unidecode
 from bson import ObjectId
 from fastapi import HTTPException, BackgroundTasks
 
@@ -16,21 +15,19 @@ from app.repositories.company_repository import CompanyRepository
 from app.repositories.job_repository import JobRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.notification_repository import NotificationRepository
+from app.services.notify import job_hr_ids, notify
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.repositories.system_settings_repository import SystemSettingsRepository
 from app.repositories.skill_repository import SkillRepository
 from app.repositories.administrative_unit_repository import AdministrativeUnitRepository
 from app.repositories.report_repository import ReportRepository
 from app.repositories.support_ticket_repository import SupportTicketRepository
-from app.repositories.blog_repository import BlogRepository
 
 from app.services.audit_service import log_action
-from app.core.html_sanitizer import sanitize_rich_html
-from app.services.storage_service import upload_file_to_cloudinary
 from app.services.domain.subscription_service import SubscriptionService, OWNER_COMPANY, OWNER_APPLICANT
 from app.services.nlp_engine import refresh_system_settings, initialize_skill_map
 from app.services import config_sync
-from app.services.email_service import send_ticket_reply_email
+from app.services.email_service import language_of, send_ticket_reply_email
 from app.database.config import db_instance
 
 
@@ -364,6 +361,55 @@ class AdminService:
     # SYSTEM SETTINGS & MASTER DATA
     # ==========================================
     @staticmethod
+    async def list_orders(status: Optional[str], page: int, page_size: int, q: Optional[str] = None):
+        from app.database.config import Collections, get_db
+        from app.services.application_workflow import VN_TZ
+        from app.services.refunds import quote
+        from app.services.domain.subscription_service import (ORDER_EXPIRED, ORDER_PAID, ORDER_PENDING, ORDER_REFUNDED, OWNER_COMPANY,
+                                                              SubscriptionService)
+        orders, now = get_db()[Collections.ORDERS], datetime.now(timezone.utc)
+        query: dict = {}
+        if status == ORDER_EXPIRED:  # a pending order past its time; it is stored as pending
+            query = {"$or": [{"status": ORDER_EXPIRED}, {"status": ORDER_PENDING, "expires_at": {"$lte": now}}]}
+        elif status == ORDER_PENDING:
+            query = {"status": ORDER_PENDING, "expires_at": {"$gt": now}}
+        elif status == "refund_requested":
+            query = {"refund_request.status": "pending"}
+        elif status:
+            query = {"status": status}
+        if q and q.strip():
+            query["order_code"] = {"$regex": re.escape(q.strip()), "$options": "i"}
+        total = await orders.count_documents(query)
+        rows = await orders.find(query).sort("created_at", -1).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
+
+        def ids(kind):
+            return [ObjectId(o["owner_id"]) for o in rows
+                    if (o.get("owner_type") == OWNER_COMPANY) == (kind == "company") and ObjectId.is_valid(o.get("owner_id") or "")]
+        companies = {c["id"]: c.get("name") for c in await CompanyRepository.find_many(
+            {"_id": {"$in": ids("company")}}, projection={"name": 1}, limit=0, include_deleted=True)} if ids("company") else {}
+        users = {u["id"]: u.get("full_name") or u.get("email") for u in await UserRepository.find_many(
+            {"_id": {"$in": ids("user")}}, projection={"full_name": 1, "email": 1}, limit=0, include_deleted=True)} if ids("user") else {}
+
+        month = now.astimezone(VN_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+        async def received(extra):
+            sums = await orders.aggregate([
+                {"$match": {"status": {"$in": [ORDER_PAID, ORDER_REFUNDED]}, **extra}},
+                {"$project": {"received": {"$subtract": [
+                    {"$add": [{"$ifNull": ["$paid_amount", "$amount"]}, {"$ifNull": ["$extra_amount", 0]}]}, {"$ifNull": ["$refunded_amount", 0]}]},
+                    "paid": {"$cond": [{"$eq": ["$status", ORDER_PAID]}, 1, 0]}}},
+                {"$group": {"_id": None, "amount": {"$sum": "$received"}, "count": {"$sum": "$paid"}}},
+            ]).to_list(1)
+            return {"amount": sums[0]["amount"], "count": sums[0]["count"]} if sums else {"amount": 0, "count": 0}
+        return {"status": "success", "total": total, "page": page, "page_size": page_size,
+                "summary": {"all_time": await received({}), "this_month": await received({"paid_at": {"$gte": month}}),
+                            "needs_check": await orders.count_documents({"$or": [{"payment_issue": {"$nin": [None, ""]}},
+                                                                                 {"refund_request.status": "pending"}]})},
+                "data": [{**SubscriptionService.present_order(o), "refundable": await quote(o) if o.get("paid_amount") else None,
+                          "owner_type": o.get("owner_type"),
+                          "owner_name": companies.get(o.get("owner_id")) or users.get(o.get("owner_id"))} for o in rows]}
+
+    @staticmethod
     async def get_system_settings():
         doc = await SystemSettingsRepository.find_one({"setting_type": "global_config"})
         if doc:
@@ -578,6 +624,10 @@ class AdminService:
         }
         
         await ReportRepository.update(report_id, update_data)
+        await notify([report.get("reporter_user_id")], "Báo cáo của bạn đã được xử lý",
+                     "Chúng tôi đã xem xét và có biện pháp với nội dung bạn báo cáo." if action == "resolve"
+                     else "Chúng tôi đã xem xét và chưa thấy vi phạm trong nội dung bạn báo cáo.", "/support#my-requests",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "report", "id": report_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -595,7 +645,12 @@ class AdminService:
         if not job:
             raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
             
-        await JobRepository.update(job_id, {"status": JobStatus.CLOSED.value, "is_suspended": True})
+        await JobRepository.update(job_id, {"status": JobStatus.DRAFT.value if job.get("status") == JobStatus.DRAFT.value else JobStatus.CLOSED.value,
+                                            "is_suspended": True, "suspend_reason": reason,
+                                            "closed_at": datetime.now(timezone.utc)})
+        await notify(await job_hr_ids(job), "Tin tuyển dụng bị khóa",
+                     f"Tin '{job.get('title')}' bị quản trị viên khóa. Lý do: {reason}", f"/hr/jobs/{job_id}", kind="error",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "job", "id": job_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -613,7 +668,10 @@ class AdminService:
         if not job:
             raise HTTPException(status_code=404, detail="Không tìm thấy việc làm")
             
-        await JobRepository.update(job_id, {"is_suspended": False})
+        await JobRepository.update(job_id, {"is_suspended": False, "suspend_reason": None})
+        await notify(await job_hr_ids(job), "Tin tuyển dụng đã được mở khóa",
+                     f"Tin '{job.get('title')}' đã được mở khóa. Bạn có thể bấm Mở lại tin.", f"/hr/jobs/{job_id}", kind="success",
+                     sender=NotificationActorType.ADMIN.value, entity={"type": "job", "id": job_id})
         
         await log_action(
             actor_id=current_admin.id,
@@ -660,6 +718,11 @@ class AdminService:
             update_data["last_replied_at"] = datetime.now(timezone.utc)
             
         await SupportTicketRepository.update(ticket_id, update_data)
+        if ticket.get("user_id") and (payload.reply_message or payload.status.value != ticket.get("status")):
+            await notify([ticket["user_id"]],
+                         "Yêu cầu hỗ trợ có phản hồi" if payload.reply_message else "Yêu cầu hỗ trợ đã cập nhật",
+                         f"{ticket.get('ticket_number') or ''} {ticket.get('subject') or ''}".strip(), "/support#my-requests",
+                         sender=NotificationActorType.ADMIN.value, entity={"type": "support_ticket", "id": ticket_id})
         
         if payload.reply_message and ticket.get("email"):
             ticket_num = ticket.get("ticket_number", ticket_id)
@@ -669,7 +732,8 @@ class AdminService:
                 name=ticket.get("full_name", "Khách hàng"),
                 ticket_subject=ticket.get("subject", "Không có tiêu đề"),
                 ticket_id=ticket_num,
-                reply_message=payload.reply_message
+                reply_message=payload.reply_message,
+                lang=await language_of(ticket.get("user_id"))
             )
         
         await log_action(
@@ -692,131 +756,3 @@ class AdminService:
             )
 
         return {"status": "success", "message": f"Đã cập nhật Ticket thành {payload.status.value}"}
-
-    # ==========================================
-    # BLOG & CONTENT
-    # ==========================================
-    @staticmethod
-    def _generate_slug(text: str) -> str:
-        unaccented = unidecode.unidecode(text).lower()
-        slug = re.sub(r'[^a-z0-9\s-]', '', unaccented)
-        slug = re.sub(r'[\s-]+', '-', slug).strip('-')
-        return slug
-
-    @staticmethod
-    def _calculate_reading_time(html_content: str) -> int:
-        clean_text = re.sub(r'<[^>]+>', ' ', html_content)
-        words = len(clean_text.split())
-        minutes = math.ceil(words / 200)
-        return max(1, minutes)
-
-    BLOG_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
-    BLOG_IMAGE_MAX_SIZE = 5 * 1024 * 1024
-
-    @staticmethod
-    async def upload_blog_image(file):
-        # Không nhận SVG vì có thể chứa script
-        if file.content_type not in AdminService.BLOG_IMAGE_TYPES:
-            raise HTTPException(status_code=400, detail="Chỉ chấp nhận ảnh JPG, PNG, WEBP hoặc GIF")
-
-        content = await file.read()
-        if len(content) > AdminService.BLOG_IMAGE_MAX_SIZE:
-            raise HTTPException(status_code=400, detail="Ảnh vượt quá giới hạn 5MB")
-
-        try:
-            file_url = await upload_file_to_cloudinary(content, file.filename or "blog_image", target_folder="blog_images")
-        except Exception:
-            raise HTTPException(status_code=500, detail="Không thể tải ảnh lên lúc này")
-        return {"status": "success", "url": file_url}
-
-    @staticmethod
-    async def list_blog_posts():
-        # Trả cả bài nháp, bỏ nội dung HTML để danh sách nhẹ
-        blogs = await BlogRepository.find_many({}, projection={"content_html": 0}, sort=[("created_at", -1)], limit=500)
-        return {"status": "success", "data": blogs}
-
-    @staticmethod
-    async def get_blog_post(blog_id: str):
-        blog = await BlogRepository.get_by_id(blog_id)
-        if not blog:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-        return {"status": "success", "data": blog}
-
-    @staticmethod
-    async def create_blog_post(payload, current_admin):
-        base_slug = AdminService._generate_slug(payload.title)
-        slug = base_slug
-        counter = 1
-        
-        while await BlogRepository.find_one({"slug": slug}):
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-            
-        record = payload.model_dump()
-        record["content_html"] = sanitize_rich_html(record["content_html"])
-        reading_time = AdminService._calculate_reading_time(record["content_html"])
-
-        record.update({
-            "slug": slug,
-            "reading_time_minutes": reading_time,
-            "view_count": 0,
-            "created_by_admin_id": current_admin.id,
-            "created_at": datetime.now(timezone.utc),
-            "updated_at": datetime.now(timezone.utc)
-        })
-        
-        _id = await BlogRepository.create(record)
-        
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_CREATED,
-            target_type="blog_post",
-            target_id=str(_id),
-            note=f"Admin đăng bài viết: {payload.title}"
-        )
-        return {"status": "success", "message": "Đăng bài viết thành công", "id": str(_id)}
-
-    @staticmethod
-    async def update_blog_post(blog_id: str, payload, current_admin):
-        existing = await BlogRepository.get_by_id(blog_id)
-        if not existing:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-            
-        update_data = payload.model_dump(exclude_unset=True)
-        if not update_data:
-            return {"status": "success", "message": "Không có dữ liệu cập nhật"}
-            
-        # Giữ nguyên slug khi đổi tiêu đề để không làm hỏng các link đã chia sẻ
-        if "content_html" in update_data:
-            update_data["content_html"] = sanitize_rich_html(update_data["content_html"])
-            update_data["reading_time_minutes"] = AdminService._calculate_reading_time(update_data["content_html"])
-            
-        update_data["updated_at"] = datetime.now(timezone.utc)
-        await BlogRepository.update(blog_id, update_data)
-        
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_UPDATED,
-            target_type="blog_post",
-            target_id=blog_id,
-            note="Admin cập nhật bài viết"
-        )
-        return {"status": "success", "message": "Cập nhật bài viết thành công"}
-
-    @staticmethod
-    async def delete_blog_post(blog_id: str, current_admin):
-        deleted = await BlogRepository.delete(blog_id, hard_delete=True)
-        if deleted == 0:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-            
-        await log_action(
-            actor_id=current_admin.id,
-            actor_role=current_admin.role,
-            action=AuditAction.BLOG_DELETED,
-            target_type="blog_post",
-            target_id=blog_id,
-            note="Admin xóa bài viết"
-        )
-        return {"status": "success", "message": "Đã xóa bài viết"}

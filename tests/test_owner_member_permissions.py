@@ -205,6 +205,12 @@ def test_only_the_owner_reads_company_analytics(pool, client, monkeypatch):
         return {"data": {}}
 
     monkeypatch.setattr(company_router.AnalyticsService, "get_company_pro_analytics", staticmethod(analytics))
+
+    async def features(_company_id):
+        return {"can_export_analytics": True}
+
+    from app.middleware import subscription
+    monkeypatch.setattr(subscription, "get_company_plan_features", features)
     url = f"/api/v1/companies/{pool['company']}/analytics"
 
     assert client.get(url, headers=pool["member_h"]).status_code == 403

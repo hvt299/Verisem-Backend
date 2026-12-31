@@ -7,6 +7,30 @@ from app.repositories.company_repository import CompanyRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.common_schema import JobStatus, ApplicationStatus, UserRole, CompanyStatus
 
+VN_TZ = timezone(timedelta(hours=7))
+
+
+async def _applied_in_vietnam(query: dict, since: datetime) -> list:
+    """When each application was sent, in Vietnam time. Grouping by day or hour in the database used
+    UTC: an application of 8 in the morning was counted at 1 in the night."""
+    rows = await ApplicationRepository.find_many({**query, "deleted_at": None, "applied_at": {"$gte": since}},
+                                                 projection={"applied_at": 1}, limit=0)
+    times = [r["applied_at"] for r in rows if isinstance(r.get("applied_at"), datetime)]
+    return [(t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(VN_TZ) for t in times]
+
+
+async def _per_vietnam_day(repository, field: str, since: datetime) -> Dict[str, int]:
+    """{"2026-12-31": 4}: documents per day in Vietnam. Counted here and not in the database, where
+    the day was the UTC one and the companies and jobs stopped at 100 days."""
+    counts: Dict[str, int] = {}
+    for row in await repository.find_many({"deleted_at": None, field: {"$gte": since}}, projection={field: 1}, limit=0):
+        at = row.get(field)
+        if isinstance(at, datetime):
+            day = f"{(at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(VN_TZ):%Y-%m-%d}"
+            counts[day] = counts.get(day, 0) + 1
+    return counts
+
+
 class AnalyticsService:
     
     @staticmethod
@@ -201,8 +225,10 @@ class AnalyticsService:
         if today_rounds:
             apps = await ApplicationRepository.find_many(
                 {"_id": {"$in": [ObjectId(r["application_id"]) for r in today_rounds if ObjectId.is_valid(r.get("application_id") or "")]}},
-                projection={"cv_snapshot.display_name": 1}, limit=0, include_deleted=True)
-            names = {a["id"]: (a.get("cv_snapshot") or {}).get("display_name") for a in apps}
+                projection={"cv_snapshot.display_name": 1, "cv_snapshot.filename": 1, "cv_snapshot.candidate_info.full_name": 1},
+                limit=0, include_deleted=True)
+            from app.services.application_workflow import candidate_name
+            names = {a["id"]: candidate_name(a) for a in apps}
         today_schedule = []
         for inv in today_rounds:
             job_title = job_dict.get(inv.get("job_id"), "Vị trí tuyển dụng")
@@ -342,6 +368,29 @@ class AnalyticsService:
             }
         }
     
+    @staticmethod
+    async def _time_to_hire(job_ids: list) -> list:
+        """Average days from applying to the change to "hired", per month of hiring (Vietnam time).
+        It used updated_at, which every later edit moves, and mixed the same month of two years (L6)."""
+        from app.services.application_workflow import VN_TZ
+        aware = lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # noqa: E731
+        months: Dict[tuple, list] = {}
+        for app in await ApplicationRepository.find_many(
+                {"job_id": {"$in": job_ids}, "status": ApplicationStatus.HIRED.value},
+                projection={"applied_at": 1, "status_history.to_status": 1, "status_history.changed_at": 1}, limit=0):
+            hired = [h["changed_at"] for h in app.get("status_history") or []
+                     if h.get("to_status") == ApplicationStatus.HIRED.value and h.get("changed_at")]
+            # No recorded date (imported data): left out, a guess would distort the average.
+            if not hired or not app.get("applied_at"):
+                continue
+            at = aware(hired[-1])
+            days = (at - aware(app["applied_at"])).total_seconds() / 86400
+            if days >= 0:
+                local = at.astimezone(VN_TZ)
+                months.setdefault((local.year, local.month), []).append(days)
+        return [{"date": f"Tháng {month:02d}/{year}", "days": round(sum(v) / len(v), 1)}
+                for (year, month), v in sorted(months.items())]
+
     @classmethod
     async def get_company_pro_analytics(cls, company_id: str, days: int = 30) -> Dict[str, Any]:
         company = await CompanyRepository.get_by_id(company_id)
@@ -400,14 +449,12 @@ class AnalyticsService:
 
         trend_chart = []
         for i in range(min(days, 30) - 1, -1, -1):
-            date_str = (now - timedelta(days=i)).strftime("%d/%m")
+            date_str = (now - timedelta(days=i)).astimezone(VN_TZ).strftime("%d/%m")
             trend_chart.append({"date": date_str, "cv_count": 0})
-            
-        raw_trend = await ApplicationRepository.aggregate_applications([
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": now - timedelta(days=min(days, 30))}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%d/%m", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        trend_dict = {item.get("_id"): item["count"] for item in raw_trend}
+
+        trend_dict: dict = {}
+        for t in await _applied_in_vietnam({"job_id": {"$in": job_ids}}, now - timedelta(days=min(days, 30))):
+            trend_dict[f"{t:%d/%m}"] = trend_dict.get(f"{t:%d/%m}", 0) + 1
         for day in trend_chart:
             day["cv_count"] = trend_dict.get(day["date"], 0)
 
@@ -520,47 +567,15 @@ class AnalyticsService:
             lvl = item.get("_id") or "Không rõ"
             education_reasons_chart.append({"name": lvl, "value": item["count"], "color": edu_colors[idx % len(edu_colors)]})
         
-        # 6. Apply Time Heatmap (Real Data using $hour and $dayOfWeek)
-        apply_time_heatmap = []
-        days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        # 6. Apply Time Heatmap: day of the week and part of the day, Vietnam time
+        days = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
         shifts = ["Đêm (0-6h)", "Sáng (6-12h)", "Chiều (12-18h)", "Tối (18-24h)"]
-        
-        for d in days:
-            for s in shifts:
-                apply_time_heatmap.append({"day": d, "shift": s, "value": 0})
-                
-        heatmap_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
-            {"$project": {
-                "dayOfWeek": {"$dayOfWeek": "$applied_at"},
-                "hour": {"$hour": "$applied_at"}
-            }},
-            {"$group": {
-                "_id": {"day": "$dayOfWeek", "hour": "$hour"},
-                "count": {"$sum": 1}
-            }}
-        ]
-        raw_heatmap = await ApplicationRepository.aggregate_applications(heatmap_pipeline)
-        
-        for item in raw_heatmap:
-            _id = item.get("_id")
-            count = item.get("count", 0)
-            if not _id: continue
-            
-            day_idx = _id.get("day", 1) - 1 # 1 is Sunday
-            hour = _id.get("hour", 0)
-            
-            day_label = days[day_idx]
-            shift_label = "Đêm (0-6h)"
-            if 6 <= hour < 12: shift_label = "Sáng (6-12h)"
-            elif 12 <= hour < 18: shift_label = "Chiều (12-18h)"
-            elif 18 <= hour <= 23: shift_label = "Tối (18-24h)"
-            
-            for cell in apply_time_heatmap:
-                if cell["day"] == day_label and cell["shift"] == shift_label:
-                    cell["value"] += count
+        sent = {}
+        for t in await _applied_in_vietnam({"job_id": {"$in": job_ids}}, thirty_days_ago):
+            cell = (days[t.weekday()], shifts[t.hour // 6])
+            sent[cell] = sent.get(cell, 0) + 1
+        apply_time_heatmap = [{"day": d, "shift": s, "value": sent.get((d, s), 0)} for d in ["CN", *days[:6]] for s in shifts]
 
-        
         # Experience Distribution (Moved from Dashboard)
         exp_pipeline = [
             {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
@@ -598,103 +613,7 @@ class AnalyticsService:
             })
 
         # 8. Real Time to Hire (days)
-        time_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "status": ApplicationStatus.HIRED.value}},
-            {"$project": {
-                "month": {"$dateToString": {"format": "%m", "date": "$applied_at"}},
-                "diff_ms": {"$subtract": ["$updated_at", "$applied_at"]}
-            }},
-            {"$group": {
-                "_id": "$month",
-                "avg_ms": {"$avg": "$diff_ms"}
-            }},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_time = await ApplicationRepository.aggregate_applications(time_pipeline)
-        time_to_hire = []
-        for item in raw_time:
-            days = item["avg_ms"] / (1000 * 60 * 60 * 24) if item["avg_ms"] else 0
-            month_str = item.get("_id")
-            if month_str:
-                time_to_hire.append({"date": f"Tháng {month_str}", "days": round(days, 1)})
-
-        # 9. Real Knockout Analysis
-        knockout_pipeline = [
-            {"$match": {"company_id": company_id, "status": ApplicationStatus.REJECTED.value, "deleted_at": None}},
-            {"$unwind": {"path": "$ai_score.skill_details", "preserveNullAndEmptyArrays": False}},
-            {"$match": {"ai_score.skill_details.matched": False}},
-            {"$group": {"_id": "$ai_score.skill_details.skill", "count": {"$sum": 1}}},
-            {"$sort": {"count": -1}},
-            {"$limit": 5}
-        ]
-        knockout_results = await ApplicationRepository.aggregate_applications(knockout_pipeline)
-        knockout_analysis = []
-        colors = ["var(--color-rose-500)", "var(--color-orange-500)", "var(--color-warning-500)", "var(--color-amber-500)", "var(--color-yellow-500)"]
-        for i, k in enumerate(knockout_results):
-            if k["_id"]:
-                knockout_analysis.append({
-                    "name": k["_id"],
-                    "value": k["count"],
-                    "color": colors[i % len(colors)]
-                })
-
-        
-        # Experience Distribution (Moved from Dashboard)
-        exp_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "applied_at": {"$gte": thirty_days_ago}}},
-            {"$group": {"_id": "$cv_snapshot.years_of_experience", "count": {"$sum": 1}}},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_exp = await ApplicationRepository.aggregate_applications(exp_pipeline)
-        exp_chart = []
-        colors = ["var(--color-slate-400)", "var(--color-primary-500)", "var(--color-info-500)", "var(--color-warning-500)", "var(--color-success-500)"]
-        for idx, item in enumerate(raw_exp):
-            val = item.get("_id") or 0
-            label = "Mới tốt nghiệp" if val == 0 else f"{val} năm kinh nghiệm"
-            exp_chart.append({"name": label, "value": item["count"], "color": colors[idx % len(colors)]})
-
-        # 7. Real Source ROI
-        source_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None}},
-            {"$group": {
-                "_id": "$source", 
-                "value": {"$sum": 1}, 
-                "hired": {"$sum": {"$cond": [{"$eq": ["$status", ApplicationStatus.HIRED.value]}, 1, 0]}}
-            }},
-            {"$sort": {"value": -1}}
-        ]
-        raw_source = await ApplicationRepository.aggregate_applications(source_pipeline)
-        source_roi = []
-        source_colors = ["var(--color-primary-500)", "var(--color-info-500)", "var(--color-success-500)", "var(--color-warning-500)", "var(--color-slate-400)"]
-        for idx, item in enumerate(raw_source):
-            src_val = item.get("_id") or "Khác"
-            source_roi.append({
-                "name": src_val.capitalize() if isinstance(src_val, str) else src_val,
-                "value": item["value"],
-                "hired": item["hired"],
-                "color": source_colors[idx % len(source_colors)]
-            })
-
-        # 8. Real Time to Hire (days)
-        time_pipeline = [
-            {"$match": {"job_id": {"$in": job_ids}, "deleted_at": None, "status": ApplicationStatus.HIRED.value}},
-            {"$project": {
-                "month": {"$dateToString": {"format": "%m", "date": "$applied_at"}},
-                "diff_ms": {"$subtract": ["$updated_at", "$applied_at"]}
-            }},
-            {"$group": {
-                "_id": "$month",
-                "avg_ms": {"$avg": "$diff_ms"}
-            }},
-            {"$sort": {"_id": 1}}
-        ]
-        raw_time = await ApplicationRepository.aggregate_applications(time_pipeline)
-        time_to_hire = []
-        for item in raw_time:
-            days = item["avg_ms"] / (1000 * 60 * 60 * 24) if item["avg_ms"] else 0
-            month_str = item.get("_id")
-            if month_str:
-                time_to_hire.append({"date": f"Tháng {month_str}", "days": round(days, 1)})
+        time_to_hire = await cls._time_to_hire(job_ids)
 
         # 9. Real Knockout Analysis
         knockout_pipeline = [
@@ -726,10 +645,6 @@ class AnalyticsService:
                 "education_reasons_chart": education_reasons_chart,
                 "apply_time_heatmap": apply_time_heatmap,
                 "experience_distribution": exp_chart,
-                "source_roi": source_roi,
-                "time_to_hire": time_to_hire,
-                "knockout_analysis": knockout_analysis,
-                
                 "source_roi": source_roi,
                 "time_to_hire": time_to_hire,
                 "knockout_analysis": knockout_analysis
@@ -849,14 +764,12 @@ class AnalyticsService:
         now = datetime.now(timezone.utc)
         activity_chart = []
         for i in range(13, -1, -1):
-            date_str = (now - timedelta(days=i)).strftime("%d/%m")
+            date_str = (now - timedelta(days=i)).astimezone(VN_TZ).strftime("%d/%m")
             activity_chart.append({"date": date_str, "applied": 0})
 
-        raw_apps = await ApplicationRepository.aggregate_applications([
-            {"$match": {"applicant_user_id": user_id, "deleted_at": None, "applied_at": {"$gte": now - timedelta(days=14)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%d/%m", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        app_dict = {item.get("_id"): item["count"] for item in raw_apps}
+        app_dict: dict = {}
+        for t in await _applied_in_vietnam({"applicant_user_id": user_id}, now - timedelta(days=14)):
+            app_dict[f"{t:%d/%m}"] = app_dict.get(f"{t:%d/%m}", 0) + 1
         for day in activity_chart:
             day["applied"] = app_dict.get(day["date"], 0)
 
@@ -912,7 +825,7 @@ class AnalyticsService:
         # Helper for dates
         date_labels = []
         for i in range(days - 1, -1, -1):
-            day_obj = now - timedelta(days=i)
+            day_obj = now.astimezone(VN_TZ) - timedelta(days=i)
             mongo_date = day_obj.strftime("%Y-%m-%d")
             display_date = day_obj.strftime("%d/%m/%Y" if days > 90 else "%d/%m")
             date_labels.append({"mongo_date": mongo_date, "date": display_date})
@@ -936,17 +849,9 @@ class AnalyticsService:
                 status_chart.append({"name": "Tạm khóa", "value": count, "color": "#64748b"})
 
         # 2. Growth Chart (Users & Companies)
-        raw_users = await UserRepository.aggregate_users([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        user_dict = {item.get("_id"): item["count"] for item in raw_users}
+        user_dict = await _per_vietnam_day(UserRepository, "created_at", now - timedelta(days=days))
 
-        raw_companies = await CompanyRepository.aggregate_companies([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        comp_dict = {item.get("_id"): item["count"] for item in raw_companies}
+        comp_dict = await _per_vietnam_day(CompanyRepository, "created_at", now - timedelta(days=days))
 
         growth_chart = []
         for day in date_labels:
@@ -975,11 +880,7 @@ class AnalyticsService:
 
         # 4. Jobs Over Time & Jobs By Industry
         from app.repositories.job_repository import JobRepository
-        raw_jobs_time = await JobRepository.aggregate_jobs([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        job_time_dict = {item.get("_id"): item["count"] for item in raw_jobs_time}
+        job_time_dict = await _per_vietnam_day(JobRepository, "created_at", now - timedelta(days=days))
         
         job_trend_chart = []
         for day in date_labels:
@@ -1019,11 +920,7 @@ class AnalyticsService:
 
         # 6. Applications Load & Funnel
         from app.repositories.application_repository import ApplicationRepository
-        raw_apps_time = await ApplicationRepository.aggregate_applications([
-            {"$match": {"deleted_at": None, "applied_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$applied_at"}}, "count": {"$sum": 1}}}
-        ])
-        app_time_dict = {item.get("_id"): item["count"] for item in raw_apps_time}
+        app_time_dict = await _per_vietnam_day(ApplicationRepository, "applied_at", now - timedelta(days=days))
         
         system_load_chart = []
         for day in date_labels:
@@ -1081,11 +978,7 @@ class AnalyticsService:
 
         # 8. Support Tickets
         from app.repositories.support_ticket_repository import SupportTicketRepository
-        raw_tickets_time = await SupportTicketRepository.aggregate_tickets([
-            {"$match": {"deleted_at": None, "created_at": {"$gte": now - timedelta(days=days)}}},
-            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}}, "count": {"$sum": 1}}}
-        ])
-        ticket_time_dict = {item.get("_id"): item["count"] for item in raw_tickets_time}
+        ticket_time_dict = await _per_vietnam_day(SupportTicketRepository, "created_at", now - timedelta(days=days))
         
         ticket_trend_chart = []
         for day in date_labels:

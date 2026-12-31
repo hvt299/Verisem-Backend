@@ -1,0 +1,20 @@
+[
+  {
+    "_id": "auto_expire_jobs:2026-12-26T14:00:00+00:00",
+    "job": "auto_expire_jobs",
+    "created_at": "2026-12-26 14:00:00.101000",
+    "pid": 8
+  },
+  {
+    "_id": "auto_expire_jobs:2026-12-30T12:00:00+00:00",
+    "job": "auto_expire_jobs",
+    "created_at": "2026-12-30 12:00:00.030000",
+    "pid": 19516
+  },
+  {
+    "_id": "auto_expire_jobs:2026-12-30T22:00:00+00:00",
+    "job": "auto_expire_jobs",
+    "created_at": "2026-12-30 22:00:00.099000",
+    "pid": 8
+  }
+]
