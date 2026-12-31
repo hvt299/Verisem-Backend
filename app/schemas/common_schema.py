@@ -67,6 +67,7 @@ class AuditAction(str, Enum):
     COMPANY_CLOSING = "company_closing"
     ORDER_REFUNDED = "order_refunded"
     PASSWORD_RESET = "password_reset"
+    LOGIN_SUCCEEDED = "login_succeeded"
     LOGIN_FAILED = "login_failed"
     PLAN_CREATED = "plan_created"
     PLAN_UPDATED = "plan_updated"

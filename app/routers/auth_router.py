@@ -11,7 +11,7 @@ from app.schemas.user_schema import UserCreate
 from app.schemas.auth_schema import UserLogin, Token
 from app.schemas.shared_schema import LocationDetail
 from app.core.security import (
-    CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, ACCESS_TOKEN_EXPIRE_MINUTES,
+    CurrentUser, get_current_user, get_current_user_optional, revoke_user_tokens, TOKEN_ACCESS, decode_token, session_minutes,
 )
 from app.services import account_data, company_closing, consent, cv_files, data_rights
 from app.services.domain.auth_service import AuthService
@@ -163,7 +163,7 @@ def set_auth_cookie(response: Response, token: str) -> None:
         httponly=True,
         secure=is_secure,
         samesite="lax",
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # same lifetime as the JWT inside
+        max_age=session_minutes(decode_token(token, TOKEN_ACCESS).get("role")) * 60,  # same lifetime as the JWT inside
         path="/"
     )
 

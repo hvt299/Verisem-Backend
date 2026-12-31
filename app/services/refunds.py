@@ -34,12 +34,12 @@ def _money(value) -> str:
     return f"{int(value):,}".replace(",", ".") + " ₫"
 
 
-async def _grant_of(order: dict, session=None) -> Optional[dict]:
-    """The credits this order gave."""
+async def _grants_of(order: dict, session=None) -> list:
+    """The credits this order gave: once, or every 30 days for a yearly plan. The oldest first."""
     db = get_db()
-    entry = await db[Collections.QUOTA_TRANSACTIONS].find_one({"order_id": str(order["_id"]), "delta": {"$gt": 0}}, session=session)
-    grant_id = (entry or {}).get("grant_id")
-    return await db[Collections.CREDIT_GRANTS].find_one({"_id": ObjectId(grant_id)}, session=session) if ObjectId.is_valid(grant_id or "") else None
+    entries = await db[Collections.QUOTA_TRANSACTIONS].find({"order_id": str(order["_id"]), "delta": {"$gt": 0}}, session=session).to_list(None)
+    ids = [ObjectId(e["grant_id"]) for e in entries if ObjectId.is_valid(e.get("grant_id") or "")]
+    return await db[Collections.CREDIT_GRANTS].find({"_id": {"$in": ids}}, session=session).sort("created_at", 1).to_list(None) if ids else []
 
 
 async def _subscription_of(order: dict, grant: Optional[dict], session=None) -> Optional[dict]:
@@ -72,13 +72,14 @@ async def quote(order: dict, now: Optional[datetime] = None) -> dict:
         return {"extra": max(received - back, 0), "plan": 0, "full": False}
     price = order.get("amount") or 0
     extra = max(received - price - back, 0)
-    grant, snapshot = await _grant_of(order), order.get("plan_snapshot") or {}
+    grants, snapshot = await _grants_of(order), order.get("plan_snapshot") or {}
+    grant = grants[0] if grants else None
     sub = await _subscription_of(order, grant)
     if sub and sub.get("status") in (SUB_SCHEDULED, SUB_CANCELLED):
         return {"extra": extra, "plan": price, "full": True}
     if sub and sub.get("status") == SUB_REPLACED and sub.get("credited"):
         return {"extra": extra, "plan": 0, "full": False}
-    untouched = not grant or grant["amount_remaining"] >= grant["amount_granted"]
+    untouched = all(g["amount_remaining"] >= g["amount_granted"] for g in grants)
     paid_at = as_aware(order.get("paid_at"))
     if untouched and paid_at and now - paid_at <= FULL_REFUND:
         return {"extra": extra, "plan": price, "full": True}
@@ -87,7 +88,10 @@ async def quote(order: dict, now: Optional[datetime] = None) -> dict:
     left = 1.0
     if grant and grant["amount_granted"]:
         expires = as_aware(grant.get("expires_at"))
-        left = 0.0 if expires and expires <= now else grant["amount_remaining"] / grant["amount_granted"]
+        # A yearly plan: the credits of the periods to come are not used either.
+        coming = sum(e["amount"] for e in (sub or {}).get("credit_schedule") or [] if e.get("order_id") == str(order["_id"]))
+        left = 0.0 if expires and expires <= now else (
+            (sum(g["amount_remaining"] for g in grants) + coming) / (sum(g["amount_granted"] for g in grants) + coming))
     if snapshot.get("plan_type") != PLAN_TYPE_TOPUP:
         cycle = _days_of(order)
         end = as_aware((grant or {}).get("expires_at") or (sub or {}).get("period_end"))
@@ -144,20 +148,25 @@ async def _order(order_code: str) -> dict:
 async def _take_back(order: dict, admin_id: str, session) -> None:
     """End the period and the credits that the order gave."""
     db, now = get_db(), datetime.now(timezone.utc)
-    grant = await _grant_of(order, session)
-    sub = await _subscription_of(order, grant, session)
+    grants, order_id = await _grants_of(order, session), str(order["_id"])
+    sub = await _subscription_of(order, grants[0] if grants else None, session)
     if sub and sub.get("status") == SUB_ACTIVE:
         cycle, end = _days_of(order), as_aware(sub.get("period_end"))
         end = end - timedelta(days=cycle) if cycle and end else now
+        coming = sub.get("credit_schedule") or []
+        ended = max((as_aware(e["until"]) for e in coming if e.get("order_id") == order_id), default=None)
+        back = timedelta(days=cycle)  # the periods paid by a later order move up with it
+        schedule = [{**e, "at": as_aware(e["at"]) - back, "until": as_aware(e["until"]) - back} if ended and as_aware(e["until"]) > ended else e
+                    for e in coming if e.get("order_id") != order_id]
         await db[Collections.SUBSCRIPTIONS].update_one({"_id": sub["_id"]}, {"$set": {
-            "period_end": max(end, now), "status": SUB_ACTIVE if end > now else SUB_EXPIRED, "updated_at": now}}, session=session)
+            "period_end": max(end, now), "status": SUB_ACTIVE if end > now else SUB_EXPIRED, "credit_schedule": schedule, "updated_at": now}}, session=session)
         if end <= now and ObjectId.is_valid(sub.get("replaces") or ""):  # an upgrade is undone: the plan before it runs on
             await db[Collections.SUBSCRIPTIONS].update_one(
                 {"_id": ObjectId(sub["replaces"]), "status": SUB_REPLACED, "$or": [{"period_end": None}, {"period_end": {"$gt": now}}]},
                 {"$set": {"status": SUB_ACTIVE, "credited": False, "updated_at": now}}, session=session)
     elif sub and sub.get("status") == SUB_SCHEDULED:
         await db[Collections.SUBSCRIPTIONS].update_one({"_id": sub["_id"]}, {"$set": {"status": SUB_CANCELLED, "updated_at": now}}, session=session)
-    if grant and grant["amount_remaining"] > 0:
+    for grant in (g for g in grants if g["amount_remaining"] > 0):
         await db[Collections.CREDIT_GRANTS].update_one({"_id": grant["_id"]}, {"$set": {"amount_remaining": 0}}, session=session)
         balance = await SubscriptionService.get_balance(order["owner_type"], order["owner_id"], session=session)
         await SubscriptionService._record_ledger(order["owner_type"], order["owner_id"], admin_id, -grant["amount_remaining"], "ORDER_REFUND",

@@ -1,11 +1,11 @@
 """
-Copy the pricing-card text (display_features) of every plan from
+Copy the pricing-card text (display_features and description) of every plan from
 data/subscription_plans/subscription_plans.json into the subscription_plans collection.
 
 Why: COR-22. The applicant plans advertised "Mở khóa AI Sửa lỗi CV chi tiết" (AI Mentor),
 which is only a stub. The JSON now lists the real self-score quota instead, but the
 seed script only inserts plans into an empty collection, so an existing DB keeps the old text.
-Only display_features is written. Prices, quotas and feature flags are never touched.
+Only display_features and description are written. Prices, quotas and feature flags are never touched.
 Nothing is written unless --apply is given.
 
 Usage (from Verisem-Backend/):
@@ -26,25 +26,35 @@ if BASE_DIR not in sys.path:
 PLANS_FILE = os.path.join(BASE_DIR, "data", "subscription_plans", "subscription_plans.json")
 
 
+def load_plan_descriptions(path: str = PLANS_FILE) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return {p["plan_code"]: p["description"] for p in json.load(f) if p.get("description")}
+
+
 def load_plan_texts(path: str = PLANS_FILE) -> dict:
     with open(path, encoding="utf-8") as f:
         return {p["plan_code"]: p.get("display_features", []) for p in json.load(f)}
 
 
-async def sync(db, wanted: dict, apply: bool = False, log=print) -> dict:
+async def sync(db, wanted: dict, apply: bool = False, log=print, descriptions: dict = None) -> dict:
     report = {"changed": [], "unchanged": 0, "missing_in_db": []}
     for code, features in wanted.items():
         doc = await db.subscription_plans.find_one({"plan_code": code})
         if not doc:
             report["missing_in_db"].append(code)
             continue
-        if doc.get("display_features") == features:
+        new = {"display_features": features}
+        if (descriptions or {}).get(code):
+            new["description"] = descriptions[code]
+        new = {k: v for k, v in new.items() if doc.get(k) != v}
+        if not new:
             report["unchanged"] += 1
             continue
         report["changed"].append(code)
-        log(f"- {code}:\n    old: {doc.get('display_features')}\n    new: {features}")
+        for field, value in new.items():
+            log(f"- {code} {field}:\n    old: {doc.get(field)}\n    new: {value}")
         if apply:
-            await db.subscription_plans.update_one({"_id": doc["_id"]}, {"$set": {"display_features": features}})
+            await db.subscription_plans.update_one({"_id": doc["_id"]}, {"$set": new})
     log(f"{'Updated' if apply else 'Would update'} {len(report['changed'])} plan(s); "
         f"{report['unchanged']} already up to date; not in DB: {report['missing_in_db'] or 'none'}")
     return report
@@ -57,7 +67,7 @@ async def main(args):
     mongo = AsyncIOMotorClient(os.getenv("MONGO_URL"))
     try:
         db = mongo.get_default_database(os.getenv("MONGO_DB_NAME", "verisem"))
-        await sync(db, load_plan_texts(), apply=args.apply)
+        await sync(db, load_plan_texts(), apply=args.apply, descriptions=load_plan_descriptions())
     finally:
         mongo.close()
 

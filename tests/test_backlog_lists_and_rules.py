@@ -66,7 +66,7 @@ def test_company_analytics_still_answers(client, db, make_user, monkeypatch):
     from app.services.domain.subscription_service import SubscriptionService
 
     async def paid(*_args):
-        return {}, {"plan_code": "hr_pro"}
+        return {"features": {"can_export_analytics": True}}, {"plan_code": "hr_pro"}
     monkeypatch.setattr(SubscriptionService, "get_current_plan", paid)
     company = str(ObjectId())
     run(db.companies.insert_one({"_id": ObjectId(company), "name": "Acme", "status": "verified", "deleted_at": None}))

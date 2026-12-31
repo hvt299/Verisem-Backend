@@ -145,6 +145,8 @@ def history(plan: Plan, now: datetime) -> None:
             created = _aware(d["created_at"])
             shift = shifts[str(d["owner_id"])](created)
             values = {k: v if k in DUE or v <= now else _aware(d[k]) for k, v in moved(d, shift).items()} if shift else {}
+            if shift and d.get("credit_schedule"):
+                values["credit_schedule"] = [{**e, "at": _aware(e["at"]) + shift, "until": _aware(e["until"]) + shift} for e in d["credit_schedule"]]
             end = values.get("period_end")
             if name == "subscriptions" and end and now - 4 * DAY <= end <= now + 30 * DAY:
                 values["expiry_reminder"] = {"stage": 0, "period_end": end, "at": now}

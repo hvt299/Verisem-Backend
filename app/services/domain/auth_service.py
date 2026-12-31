@@ -220,6 +220,14 @@ class AuthService:
         return {"status": "success", "message": "Đăng ký thành công! Vui lòng kiểm tra email."}
 
     @staticmethod
+    async def _log_admin_login(user, succeeded: bool, note: str) -> None:
+        """Sign-ins to the admin accounts only: those of the other roles are not recorded."""
+        if user and user.get("role") == UserRole.ADMIN.value:
+            action = AuditAction.LOGIN_SUCCEEDED if succeeded else AuditAction.LOGIN_FAILED
+            await log_action(actor_id=str(user["id"]), actor_role=UserRole.ADMIN.value, action=action.value,
+                             target_type="user", target_id=str(user["id"]), note=note)
+
+    @staticmethod
     async def login(credentials, client_ip: str = ""):
         await verify_turnstile(credentials.cf_turnstile_response)
 
@@ -233,10 +241,12 @@ class AuthService:
         if not user or not user.get("hashed_password") or not verify_password(credentials.password, user["hashed_password"]):
             login_failure_email_ceiling.hit(email_key)
             login_failure_throttle.hit(pair_key)
+            await AuthService._log_admin_login(user, False, f"Sai mật khẩu, từ {client_ip or 'không rõ IP'}")
             raise HTTPException(status_code=401, detail="Email hoặc mật khẩu sai")
         login_failure_throttle.reset(pair_key)
         if not user.get("is_verified", False):
             raise HTTPException(status_code=401, detail="Chưa kích hoạt email!")
+        await AuthService._log_admin_login(user, True, f"Từ {client_ip or 'không rõ IP'}")
         return {"access_token": create_access_token(build_token_payload(user)), "token_type": "bearer"}
 
     @staticmethod
@@ -388,6 +398,10 @@ class AuthService:
     @staticmethod
     async def _process_social_login(email: str, full_name: str, picture: str, social_request, background_tasks: BackgroundTasks):
         user = await UserRepository.get_by_email(email)
+        if user and user.get("role") == UserRole.ADMIN.value:
+            # An admin account is only as safe as its own password, not as the mailbox at Google or LinkedIn.
+            await AuthService._log_admin_login(user, False, "Đăng nhập bằng Google hoặc LinkedIn bị từ chối")
+            raise HTTPException(status_code=403, detail="Tài khoản quản trị đăng nhập bằng email và mật khẩu")
 
         if not user:
             consents = consent_fields(social_request)

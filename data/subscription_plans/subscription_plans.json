@@ -93,7 +93,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi App Plus",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 50 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",
@@ -244,7 +244,7 @@
     },
     "display_features": [
       "Lưu 15 CV & 15 Thư giới thiệu",
-      "Huy hiệu CV Nổi bật (Pro Badge)",
+      "Huy hiệu Pro ở trang Săn ứng viên",
       "Xem điểm số độ khớp (30 lần/ngày)",
       "AI Mentor gợi ý sửa câu văn CV (1 Credit/lần)",
       "Cấp 150 Credit AI / tháng"
@@ -303,7 +303,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi HR Growth",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 500 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",
@@ -427,7 +427,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi HR Pro",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 2.000 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",
@@ -437,7 +437,7 @@
     "_id": "6a97991f9da5a97d8a773601",
     "plan_code": "app_vip_yearly",
     "name": "App VIP (1 Năm)",
-    "description": "Ưu tiên tuyệt đối, săn việc dễ dàng.",
+    "description": "Hạn mức cao nhất cho giai đoạn tìm việc gấp.",
     "badge": "Tiết kiệm 16%",
     "display_order": 7,
     "tier_level": 3,
@@ -458,7 +458,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi App VIP",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 500 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",
@@ -514,7 +514,7 @@
     "_id": "6a97991f9da5a97d8a773600",
     "plan_code": "app_vip_monthly",
     "name": "App VIP",
-    "description": "Ưu tiên tuyệt đối, săn việc dễ dàng.",
+    "description": "Hạn mức cao nhất cho giai đoạn tìm việc gấp.",
     "badge": "Độc quyền",
     "display_order": 6,
     "tier_level": 3,
@@ -534,7 +534,7 @@
     },
     "display_features": [
       "Lưu 50 CV & 50 Thư giới thiệu",
-      "Ưu tiên hiển thị với Nhà tuyển dụng",
+      "Ứng tuyển 100 lần / ngày",
       "Xem điểm số độ khớp (100 lần/ngày)",
       "AI Mentor gợi ý sửa câu văn CV (1 Credit/lần)",
       "Cấp 500 Credit AI / tháng"
@@ -603,7 +603,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi HR Enterprise",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 5.000 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",
@@ -634,7 +634,7 @@
     "display_features": [
       "Chu kỳ thanh toán 1 năm",
       "Tất cả quyền lợi App Pro",
-      "Làm mới Credit & Quotas mỗi 30 ngày"
+      "Cấp 150 Credit AI mỗi 30 ngày"
     ],
     "is_active": true,
     "created_at": "2026-09-02 03:33:51.152000",

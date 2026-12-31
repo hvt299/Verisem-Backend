@@ -18,6 +18,8 @@ from app.repositories.user_repository import UserRepository
 JWT_SECRET = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRATION_MINUTES", 1440))
+# An admin session reaches every company and applicant, so it is short.
+ADMIN_TOKEN_EXPIRE_MINUTES = int(os.getenv("ADMIN_SESSION_MINUTES") or 120)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -84,8 +86,12 @@ def build_token_payload(user: dict) -> dict:
         "tv": int(user.get("token_version") or 0),
     }
 
+def session_minutes(role: Optional[str]) -> int:
+    return min(ADMIN_TOKEN_EXPIRE_MINUTES, ACCESS_TOKEN_EXPIRE_MINUTES) if role == UserRole.ADMIN.value else ACCESS_TOKEN_EXPIRE_MINUTES
+
+
 def create_access_token(data: dict):
-    return encode_token(TOKEN_ACCESS, data, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    return encode_token(TOKEN_ACCESS, data, timedelta(minutes=session_minutes(data.get("role"))))
 
 
 def token_from_request(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = None) -> Optional[str]:

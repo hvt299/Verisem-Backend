@@ -329,6 +329,7 @@ async def get_company_analytics(company_id: str, days: int = 30, current_user: C
             status_code=403, 
             detail="Chỉ HR Owner mới được xem phân tích toàn công ty"
         )
+    await require_tier("can_export_analytics")(current_user)  # sold with HR Pro: the page alone used to check it
     
     result = await AnalyticsService.get_company_pro_analytics(company_id, days)
     

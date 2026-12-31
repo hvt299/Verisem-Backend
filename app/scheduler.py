@@ -135,6 +135,13 @@ async def auto_downgrade_subscriptions():
             logger.info(f"Cronjob Subscriptions: {modified_count} gói đã hết hạn, chủ sở hữu quay về gói Free.")
     except Exception as e:
         logger.error(f"Cronjob Lỗi auto_downgrade_subscriptions: {str(e)}")
+    # Yearly plans give their credits every 30 days.
+    try:
+        given = await SubscriptionService.grant_due_credits()
+        if given > 0:
+            logger.info(f"Cronjob Subscriptions: đã cấp credit của {given} kỳ 30 ngày cho các gói năm.")
+    except Exception as e:
+        logger.error(f"Cronjob Lỗi grant_due_credits: {str(e)}")
     # The same daily sweep tells the owners of plans about to end, or just ended.
     try:
         from app.services.plan_reminders import remind_plan_expiry

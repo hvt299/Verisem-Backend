@@ -39,6 +39,7 @@ ORDER_CODE_PREFIX = "CVR"
 ORDER_CODE_ALPHABET = string.ascii_uppercase + string.digits
 ORDER_CODE_PATTERN = re.compile(r"CVR[A-Z0-9]{8}")
 ORDER_TTL_MINUTES = 15
+CREDIT_PERIOD_DAYS = 30
 
 FREE_PLAN_CODES = {OWNER_COMPANY: "hr_free", OWNER_APPLICANT: "app_free"}
 
@@ -92,6 +93,23 @@ def days_left(period_end: Optional[datetime], now: Optional[datetime] = None) ->
     if period_end is None:
         return None
     return max(math.ceil((as_aware(period_end) - (now or utc_now())) / timedelta(days=1)), 0)
+
+
+def credit_periods(snapshot: dict, days: int) -> int:
+    """How many times a purchase gives its credits: a yearly plan gives them every 30 days, 12 times.
+    A plan made for one company gives them once per cycle, as its offer says."""
+    if snapshot.get("company_id") or (snapshot.get("billing_cycle_days") or 0) < 2 * CREDIT_PERIOD_DAYS:
+        return 1
+    return max(days // CREDIT_PERIOD_DAYS, 1)
+
+
+def credit_schedule(credits: int, start: datetime, end: Optional[datetime], periods: int, ref: Optional[str]) -> List[dict]:
+    """The credits still to come, kept on the subscription. The first period is granted at once. All of
+    them can be used until the paid period ends. `ref` is the order (or the subscription, when an admin gave the plan)."""
+    if credits <= 0 or end is None:
+        return []
+    return [{"id": f"{ref}:{k}", "order_id": ref if ObjectId.is_valid(ref or "") else None, "amount": credits, "at": start + timedelta(days=CREDIT_PERIOD_DAYS * k), "until": end}
+            for k in range(1, periods)]
 
 
 def _owner_query(owner_type: str, owner_id: str) -> dict:
@@ -178,6 +196,8 @@ class SubscriptionService:
         if sub:
             period_end = as_aware(sub.get("period_end"))
             if not period_end or period_end > utc_now():
+                if any(as_aware(e["at"]) <= utc_now() for e in sub.get("credit_schedule") or []):
+                    await cls._grant_due(sub, session)
                 return _format(sub)
             await db[Collections.SUBSCRIPTIONS].update_one(
                 {"_id": sub["_id"], "status": SUB_ACTIVE},
@@ -185,6 +205,41 @@ class SubscriptionService:
                 session=session,
             )
         return await cls._start_scheduled(owner_type, owner_id, session)
+
+    @classmethod
+    async def _grant_due(cls, sub: dict, session=None) -> int:
+        """Give the credits whose 30-day period has begun. Taking an entry off the list and granting it
+        happen in one transaction, so two readers or two schedulers never give it twice."""
+        async def _txn(s):
+            subs, now, given = get_db()[Collections.SUBSCRIPTIONS], utc_now(), 0
+            for entry in sorted(sub.get("credit_schedule") or [], key=lambda e: as_aware(e["at"])):
+                if as_aware(entry["at"]) > now:
+                    break
+                taken = await subs.update_one({"_id": sub["_id"], "status": SUB_ACTIVE, "credit_schedule.id": entry["id"]},
+                                              {"$pull": {"credit_schedule": {"id": entry["id"]}}}, session=s)
+                if taken.modified_count and as_aware(entry["until"]) > now:
+                    await cls.grant_credits(sub["owner_type"], sub["owner_id"], entry["amount"], source="subscription", actor_id="system",
+                                            reason=f"PERIOD_{sub['plan_code'].upper()}", source_ref=str(sub["_id"]), expires_at=as_aware(entry["until"]),
+                                            order_id=entry.get("order_id"), session=s)
+                    given += 1
+            return given
+
+        if session is not None:
+            return await _txn(session)
+        async with await db_instance.client.start_session() as own:
+            return await own.with_transaction(_txn)
+
+    @classmethod
+    async def grant_due_credits(cls) -> int:
+        """Daily sweep, for the owners who have not opened the site since their period began."""
+        given = 0
+        due = {"status": SUB_ACTIVE, "credit_schedule.at": {"$lte": utc_now()}}
+        for sub in await get_db()[Collections.SUBSCRIPTIONS].find(due).to_list(None):
+            try:
+                given += await cls._grant_due(sub)
+            except Exception:
+                logger.exception("Could not give the credits of subscription %s", sub["_id"])
+        return given
 
     @classmethod
     async def _start_scheduled(cls, owner_type: str, owner_id: str, session=None) -> Optional[dict]:
@@ -212,14 +267,16 @@ class SubscriptionService:
         if cycle and start + timedelta(days=cycle) <= now:
             start = now
         end = start + timedelta(days=cycle) if cycle else None
+        credits = int(waiting.get("credits_granted") or 0)
+        schedule = credit_schedule(credits, start, end, waiting.get("credit_periods") or 1, waiting.get("order_id"))
         started = await subs.update_one({"_id": waiting["_id"], "status": SUB_SCHEDULED}, {"$set": {
-            "status": SUB_ACTIVE, "period_start": start, "period_end": end, "updated_at": now, "started_notice": "due"}}, session=session)
+            "status": SUB_ACTIVE, "period_start": start, "period_end": end, "credit_schedule": schedule, "updated_at": now, "started_notice": "due"}}, session=session)
         if not started.modified_count:
             return None
-        await cls.grant_credits(owner_type, owner_id, int(waiting.get("credits_granted") or 0), source="subscription", actor_id="system",
+        await cls.grant_credits(owner_type, owner_id, credits, source="subscription", actor_id="system",
                                 reason=f"PURCHASE_{waiting['plan_code'].upper()}", source_ref=str(waiting["_id"]), expires_at=end,
                                 order_id=waiting.get("order_id"), session=session)
-        return _format({**waiting, "status": SUB_ACTIVE, "period_start": start, "period_end": end})
+        return _format({**waiting, "status": SUB_ACTIVE, "period_start": start, "period_end": end, "credit_schedule": schedule})
 
     @staticmethod
     async def expire_overdue_subscriptions() -> int:
@@ -461,13 +518,14 @@ class SubscriptionService:
             return f"Đã cộng {credits} credit từ gói {snapshot['plan_code']}"
 
         cycle_days = cycle_days_override if cycle_days_override is not None else snapshot.get("billing_cycle_days", 30)
+        periods = credit_periods(snapshot, cycle_days + (change.get("extra_days") or 0))
         active = await cls.get_active_subscription(owner_type, owner_id, session=session)
 
         if change.get("kind") == plan_change.SCHEDULED and active:
             await db[Collections.SUBSCRIPTIONS].insert_one({
                 **_owner_query(owner_type, owner_id), "plan_id": snapshot["plan_id"], "plan_code": snapshot["plan_code"],
                 "plan_name": snapshot.get("name"), "order_id": order_id, "order_ids": [order_id], "status": SUB_SCHEDULED,
-                "cycle_days": cycle_days, "credits_granted": credits, "period_start": None, "period_end": None, "created_at": now}, session=session)
+                "cycle_days": cycle_days, "credits_granted": credits, "credit_periods": periods, "period_start": None, "period_end": None, "created_at": now}, session=session)
             return f"Đã đặt trước gói {snapshot['plan_code']}"
 
         if active and plan_change.relation(
@@ -480,9 +538,13 @@ class SubscriptionService:
             if orders is None:
                 orders = [str(o["_id"]) for o in await plan_change.orders_of(active, session) if str(o["_id"]) != order_id]
             orders = orders + [order_id] if order_id else orders
+            # Read again: the credits that were due may just have been taken off the list.
+            kept = ((await db[Collections.SUBSCRIPTIONS].find_one({"_id": ObjectId(active["id"])}, session=session)) or {}).get("credit_schedule") or []
+            ref = order_id or f"{active['id']}-{now:%Y%m%d%H%M%S}"
             await db[Collections.SUBSCRIPTIONS].update_one(
                 {"_id": ObjectId(active["id"])},
-                {"$set": {"period_end": new_end, "order_id": order_id, "order_ids": orders, "updated_at": now}},
+                {"$set": {"period_end": new_end, "order_id": order_id, "order_ids": orders, "updated_at": now,
+                          "credit_schedule": kept + credit_schedule(credits, old_end or now, new_end, periods, ref)}},
                 session=session,
             )
             sub_id, period_end, message = active["id"], new_end, f"Gia hạn thành công gói {snapshot['plan_code']}"
@@ -495,6 +557,7 @@ class SubscriptionService:
                     session=session,
                 )
             period_end = None if cycle_days == 0 else now + timedelta(days=cycle_days + (change.get("extra_days") or 0))
+            ref = order_id or f"{owner_id}-{now:%Y%m%d%H%M%S}"
             result = await db[Collections.SUBSCRIPTIONS].insert_one(
                 {
                     **_owner_query(owner_type, owner_id),
@@ -506,6 +569,7 @@ class SubscriptionService:
                     "status": SUB_ACTIVE,
                     "period_start": now,
                     "period_end": period_end,
+                    "credit_schedule": credit_schedule(credits, now, period_end, periods, ref),
                     "created_at": now,
                 },
                 session=session,
@@ -723,6 +787,7 @@ class SubscriptionService:
         starts = as_aware(sub.get("period_end")) if sub else None
         default_name = "HR Cơ bản" if owner_type == OWNER_COMPANY else "Ứng viên Cơ bản"
         balance = await cls.get_balance(owner_type, owner_id)
+        coming = min((e for e in (sub or {}).get("credit_schedule") or [] if as_aware(e["at"]) > utc_now()), key=lambda e: as_aware(e["at"]), default=None)
         return {
             "entity_type": owner_type,
             "entity_id": owner_id,
@@ -738,6 +803,7 @@ class SubscriptionService:
                 "ends_at": starts + timedelta(days=waiting["cycle_days"]) if starts and waiting.get("cycle_days") else None,
                 "order_code": (order or {}).get("order_code"),
             } if waiting else None,
-            "credits": {"total": balance, "breakdown": await cls.get_credit_breakdown(owner_type, owner_id)},
+            "credits": {"total": balance, "breakdown": await cls.get_credit_breakdown(owner_type, owner_id),
+                        "next": {"amount": coming["amount"], "at": as_aware(coming["at"])} if coming else None},
             "features": plan.get("features", {}) if plan else {},
         }
