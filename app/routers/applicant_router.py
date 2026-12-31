@@ -35,6 +35,7 @@ from app.services.ai_scoring_service import build_scoring_input, AIScoringServic
 from app.middleware.rate_limit import limiter, user_key
 from app.middleware.subscription import get_action_cost
 from app.services import ai_mentor_service
+from app.services.rescore_service import fill_missing_vectors
 from app.services.storage_service import upload_file_to_cloudinary, delete_file_from_cloudinary, is_safe_url, fetch_document_from_url, DocumentFetchError
 from typing import Literal, Optional
 
@@ -889,6 +890,7 @@ async def self_score_cv(
         if not cv_doc:
             raise HTTPException(status_code=404, detail="Không tìm thấy CV trong thư viện cá nhân.")
 
+    semantic_ready = await fill_missing_vectors(cv_doc, job)
     cv_data_for_scoring = _prepare_cv_for_scoring(cv_doc, job)
     scoring_result = await run_in_threadpool(score_cv, cv_data_for_scoring, job)
 
@@ -905,6 +907,7 @@ async def self_score_cv(
         "status": "success", 
         "message": "Tính điểm dự kiến thành công",
         "ai_score": scoring_result,
+        "semantic_partial": not semantic_ready,  # no vector: the semantic score comes from keywords only
         # Forensics findings live on the CV document, not in ai_score (COR-13)
         "fraud_analysis": (cv_doc.get("candidate_info") or {}).get("fraud_analysis") or {},
         "quota": await _self_score_quota(current_applicant.id),

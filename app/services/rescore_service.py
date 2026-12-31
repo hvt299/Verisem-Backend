@@ -10,8 +10,10 @@ fails, the work runs in a FastAPI BackgroundTask instead. The job carries rescor
 queued -> running -> done | failed, with rescored_count and rescored_at.
 """
 from fastapi.concurrency import run_in_threadpool
+import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -67,6 +69,43 @@ async def _missing_cv_vector(cv: dict) -> None:
     if vectors:
         cv["cv_vector_ref"] = vectors
         await CVRepository.update_custom({"_id": ObjectId(cv["id"])}, {"$set": {"cv_vector_ref": vectors}}, include_deleted=True)
+
+
+def has_vectors(cv: dict, job: dict) -> bool:
+    return bool(cv.get("cv_vector_ref")) and bool(job.get("jd_vector_ref"))
+
+
+FILL_WAIT_SECONDS = 8      # an applicant is waiting for the score
+FILL_RETRY_SECONDS = 120   # leave a service that does not answer alone for a while
+_no_fill_before = 0.0
+_fills: set = set()        # asyncio keeps only weak references to running tasks
+
+
+async def fill_missing_vectors(cv: dict, job: dict) -> bool:
+    """For a self-score: a CV or a job saved while the embedding service was off gets its vector now.
+    Returns whether both have one. What takes too long goes on in the background and is there next time."""
+    global _no_fill_before
+    if has_vectors(cv, job) or time.monotonic() < _no_fill_before:
+        return has_vectors(cv, job)
+
+    async def fill(cv_copy: dict, job_copy: dict):
+        await _missing_job_vector(job_copy)
+        if job_copy.get("jd_vector_ref"):  # do not wait for a dead service once more
+            await _missing_cv_vector(cv_copy)
+        return cv_copy, job_copy
+
+    task = asyncio.create_task(fill(dict(cv), dict(job)))
+    _fills.add(task)
+    task.add_done_callback(_fills.discard)
+    done, _ = await asyncio.wait({task}, timeout=FILL_WAIT_SECONDS)
+    if done and not task.exception():
+        filled_cv, filled_job = task.result()
+        cv["cv_vector_ref"], job["jd_vector_ref"] = filled_cv.get("cv_vector_ref"), filled_job.get("jd_vector_ref")
+    elif done:
+        logger.warning("Filling a missing vector failed: %s", task.exception())
+    if not has_vectors(cv, job) and cv.get("raw_text"):  # without text there is nothing to embed
+        _no_fill_before = time.monotonic() + FILL_RETRY_SECONDS
+    return has_vectors(cv, job)
 
 
 async def rescore_job_applications(job_id: str) -> int:
