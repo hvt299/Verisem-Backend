@@ -1,4 +1,5 @@
 import logging
+import math
 import re
 import secrets
 import string
@@ -26,15 +27,19 @@ ORDER_PENDING = "pending"
 ORDER_PAID = "paid"
 ORDER_CANCELLED = "cancelled"
 ORDER_EXPIRED = "expired"
+ORDER_REFUNDED = "refunded"
 
 SUB_ACTIVE = "active"
 SUB_EXPIRED = "expired"
 SUB_REPLACED = "replaced"
+SUB_SCHEDULED = "scheduled"  # paid, starts when the current plan ends
+SUB_CANCELLED = "cancelled"  # scheduled, then given up before it started
 
 ORDER_CODE_PREFIX = "CVR"
 ORDER_CODE_ALPHABET = string.ascii_uppercase + string.digits
 ORDER_CODE_PATTERN = re.compile(r"CVR[A-Z0-9]{8}")
 ORDER_TTL_MINUTES = 15
+CREDIT_PERIOD_DAYS = 30
 
 FREE_PLAN_CODES = {OWNER_COMPANY: "hr_free", OWNER_APPLICANT: "app_free"}
 
@@ -62,6 +67,8 @@ FALLBACK_FREE_FEATURES = {
     },
 }
 
+PLAN_CHANGED = "Gói của bạn đã thay đổi sau khi tạo đơn. Verisem đã nhận tiền và sẽ liên hệ trong 2 ngày làm việc."
+
 
 class InsufficientCreditsError(Exception):
     pass
@@ -79,6 +86,30 @@ def as_aware(value) -> Optional[datetime]:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value
+
+
+def days_left(period_end: Optional[datetime], now: Optional[datetime] = None) -> Optional[int]:
+    """Days left, a started day counts as one. None: no end."""
+    if period_end is None:
+        return None
+    return max(math.ceil((as_aware(period_end) - (now or utc_now())) / timedelta(days=1)), 0)
+
+
+def credit_periods(snapshot: dict, days: int) -> int:
+    """How many times a purchase gives its credits: a yearly plan gives them every 30 days, 12 times.
+    A plan made for one company gives them once per cycle, as its offer says."""
+    if snapshot.get("company_id") or (snapshot.get("billing_cycle_days") or 0) < 2 * CREDIT_PERIOD_DAYS:
+        return 1
+    return max(days // CREDIT_PERIOD_DAYS, 1)
+
+
+def credit_schedule(credits: int, start: datetime, end: Optional[datetime], periods: int, ref: Optional[str]) -> List[dict]:
+    """The credits still to come, kept on the subscription. The first period is granted at once. All of
+    them can be used until the paid period ends. `ref` is the order (or the subscription, when an admin gave the plan)."""
+    if credits <= 0 or end is None:
+        return []
+    return [{"id": f"{ref}:{k}", "order_id": ref if ObjectId.is_valid(ref or "") else None, "amount": credits, "at": start + timedelta(days=CREDIT_PERIOD_DAYS * k), "until": end}
+            for k in range(1, periods)]
 
 
 def _owner_query(owner_type: str, owner_id: str) -> dict:
@@ -146,6 +177,7 @@ class SubscriptionService:
             "billing_cycle_days": plan.get("billing_cycle_days", 30),
             "credits_granted": cls.get_plan_credits(plan),
             "credit_validity_days": plan.get("credit_validity_days"),
+            "company_id": plan.get("company_id"),  # a plan made for one company
         }
 
     @staticmethod
@@ -155,24 +187,96 @@ class SubscriptionService:
     # ==========================================
     # SUBSCRIPTIONS
     # ==========================================
-    @staticmethod
-    async def get_active_subscription(owner_type: str, owner_id: str, session=None) -> Optional[dict]:
+    @classmethod
+    async def get_active_subscription(cls, owner_type: str, owner_id: str, session=None) -> Optional[dict]:
         db = get_db()
         sub = await db[Collections.SUBSCRIPTIONS].find_one(
             {**_owner_query(owner_type, owner_id), "status": SUB_ACTIVE}, session=session
         )
-        if not sub:
-            return None
-
-        period_end = as_aware(sub.get("period_end"))
-        if period_end and period_end <= utc_now():
+        if sub:
+            period_end = as_aware(sub.get("period_end"))
+            if not period_end or period_end > utc_now():
+                if any(as_aware(e["at"]) <= utc_now() for e in sub.get("credit_schedule") or []):
+                    await cls._grant_due(sub, session)
+                return _format(sub)
             await db[Collections.SUBSCRIPTIONS].update_one(
                 {"_id": sub["_id"], "status": SUB_ACTIVE},
                 {"$set": {"status": SUB_EXPIRED, "updated_at": utc_now()}},
                 session=session,
             )
+        return await cls._start_scheduled(owner_type, owner_id, session)
+
+    @classmethod
+    async def _grant_due(cls, sub: dict, session=None) -> int:
+        """Give the credits whose 30-day period has begun. Taking an entry off the list and granting it
+        happen in one transaction, so two readers or two schedulers never give it twice."""
+        async def _txn(s):
+            subs, now, given = get_db()[Collections.SUBSCRIPTIONS], utc_now(), 0
+            for entry in sorted(sub.get("credit_schedule") or [], key=lambda e: as_aware(e["at"])):
+                if as_aware(entry["at"]) > now:
+                    break
+                taken = await subs.update_one({"_id": sub["_id"], "status": SUB_ACTIVE, "credit_schedule.id": entry["id"]},
+                                              {"$pull": {"credit_schedule": {"id": entry["id"]}}}, session=s)
+                if taken.modified_count and as_aware(entry["until"]) > now:
+                    await cls.grant_credits(sub["owner_type"], sub["owner_id"], entry["amount"], source="subscription", actor_id="system",
+                                            reason=f"PERIOD_{sub['plan_code'].upper()}", source_ref=str(sub["_id"]), expires_at=as_aware(entry["until"]),
+                                            order_id=entry.get("order_id"), session=s)
+                    given += 1
+            return given
+
+        if session is not None:
+            return await _txn(session)
+        async with await db_instance.client.start_session() as own:
+            return await own.with_transaction(_txn)
+
+    @classmethod
+    async def grant_due_credits(cls) -> int:
+        """Daily sweep, for the owners who have not opened the site since their period began."""
+        given = 0
+        due = {"status": SUB_ACTIVE, "credit_schedule.at": {"$lte": utc_now()}}
+        for sub in await get_db()[Collections.SUBSCRIPTIONS].find(due).to_list(None):
+            try:
+                given += await cls._grant_due(sub)
+            except Exception:
+                logger.exception("Could not give the credits of subscription %s", sub["_id"])
+        return given
+
+    @classmethod
+    async def _start_scheduled(cls, owner_type: str, owner_id: str, session=None) -> Optional[dict]:
+        """No plan is running: start the one that was paid in advance, from the day the last one ended."""
+        subs, owner = get_db()[Collections.SUBSCRIPTIONS], _owner_query(owner_type, owner_id)
+        waiting = await subs.find_one({**owner, "status": SUB_SCHEDULED}, session=session)
+        if not waiting:
             return None
-        return _format(sub)
+        if owner_type == OWNER_COMPANY:
+            from app.services.company_closing import is_closing
+            if await is_closing(owner_id):  # nothing more is used up; the order can be refunded
+                return None
+        if session is None:
+            async with await db_instance.client.start_session() as own:
+                return await own.with_transaction(lambda s: cls._start(waiting, s))
+        return await cls._start(waiting, session)
+
+    @classmethod
+    async def _start(cls, waiting: dict, session) -> Optional[dict]:
+        subs, owner_type, owner_id = get_db()[Collections.SUBSCRIPTIONS], waiting["owner_type"], waiting["owner_id"]
+        owner = _owner_query(owner_type, owner_id)
+        now, cycle = utc_now(), waiting.get("cycle_days") or 0
+        last = await subs.find_one({**owner, "status": SUB_EXPIRED}, sort=[("period_end", -1)], session=session)
+        start = min(as_aware((last or {}).get("period_end")) or now, now)
+        if cycle and start + timedelta(days=cycle) <= now:
+            start = now
+        end = start + timedelta(days=cycle) if cycle else None
+        credits = int(waiting.get("credits_granted") or 0)
+        schedule = credit_schedule(credits, start, end, waiting.get("credit_periods") or 1, waiting.get("order_id"))
+        started = await subs.update_one({"_id": waiting["_id"], "status": SUB_SCHEDULED}, {"$set": {
+            "status": SUB_ACTIVE, "period_start": start, "period_end": end, "credit_schedule": schedule, "updated_at": now, "started_notice": "due"}}, session=session)
+        if not started.modified_count:
+            return None
+        await cls.grant_credits(owner_type, owner_id, credits, source="subscription", actor_id="system",
+                                reason=f"PURCHASE_{waiting['plan_code'].upper()}", source_ref=str(waiting["_id"]), expires_at=end,
+                                order_id=waiting.get("order_id"), session=session)
+        return _format({**waiting, "status": SUB_ACTIVE, "period_start": start, "period_end": end, "credit_schedule": schedule})
 
     @staticmethod
     async def expire_overdue_subscriptions() -> int:
@@ -185,6 +289,12 @@ class SubscriptionService:
             {"status": SUB_ACTIVE, "period_end": {"$ne": None, "$lte": now}},
             {"$set": {"status": SUB_EXPIRED, "updated_at": now}},
         )
+        # The plans paid in advance take over.
+        for waiting in await db[Collections.SUBSCRIPTIONS].find({"status": SUB_SCHEDULED}, {"owner_type": 1, "owner_id": 1}).to_list(None):
+            try:
+                await SubscriptionService.get_active_subscription(waiting["owner_type"], waiting["owner_id"])
+            except Exception:
+                logger.exception("Could not start the scheduled plan %s", waiting["_id"])
         return result.modified_count
 
     @classmethod
@@ -204,26 +314,11 @@ class SubscriptionService:
             return plan.get("features", {}) or {}
         return dict(FALLBACK_FREE_FEATURES[owner_type])
 
-    @classmethod
-    async def assert_can_purchase(cls, plan: dict, owner_type: str, owner_id: str):
-        """Chặn hạ cấp khi gói hiện tại còn hạn. Gói lẻ (topup) luôn được mua."""
-        if cls.get_plan_type(plan) == PLAN_TYPE_TOPUP:
-            return
-        current_plan, sub = await cls.get_current_plan(owner_type, owner_id)
-        if not sub or not current_plan:
-            return
-        if plan.get("tier_level", 0) < current_plan.get("tier_level", 0):
-            period_end = as_aware(sub.get("period_end"))
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "code": "PLAN_DOWNGRADE_BLOCKED",
-                    "message": "Không thể hạ cấp (Downgrade) do gói hiện tại vẫn còn hạn sử dụng. Vui lòng chờ gói cũ hết hạn để mua gói này.",
-                    "current_plan": current_plan.get("name"),
-                    "current_period_end": period_end.isoformat() if period_end else None,
-                    "target_plan": plan.get("name"),
-                }
-            )
+    @staticmethod
+    async def _tier_of(sub: dict) -> int:
+        """Tier of the plan a subscription is on, also when that plan is no longer sold."""
+        plan = await SubscriptionPlanRepository.get_by_id(sub.get("plan_id"), include_deleted=True)
+        return (plan or {}).get("tier_level", 0) or 0
 
     # ==========================================
     # CREDITS
@@ -406,9 +501,10 @@ class SubscriptionService:
     async def _apply_plan(
         cls, snapshot: dict, owner_type: str, owner_id: str, actor_id: str, reason: str,
         order_id: Optional[str] = None, cycle_days_override: Optional[int] = None,
-        topup_source: str = "topup", session=None,
+        topup_source: str = "topup", change: Optional[dict] = None, session=None,
     ) -> str:
-        db = get_db()
+        from app.services.domain import plan_change
+        db, change = get_db(), change or {}
         now = utc_now()
         credits = int(snapshot.get("credits_granted") or 0)
 
@@ -422,15 +518,33 @@ class SubscriptionService:
             return f"Đã cộng {credits} credit từ gói {snapshot['plan_code']}"
 
         cycle_days = cycle_days_override if cycle_days_override is not None else snapshot.get("billing_cycle_days", 30)
+        periods = credit_periods(snapshot, cycle_days + (change.get("extra_days") or 0))
         active = await cls.get_active_subscription(owner_type, owner_id, session=session)
 
-        if active and active.get("plan_id") == snapshot["plan_id"]:
-            # Gia hạn: cộng dồn từ period_end cũ
+        if change.get("kind") == plan_change.SCHEDULED and active:
+            await db[Collections.SUBSCRIPTIONS].insert_one({
+                **_owner_query(owner_type, owner_id), "plan_id": snapshot["plan_id"], "plan_code": snapshot["plan_code"],
+                "plan_name": snapshot.get("name"), "order_id": order_id, "order_ids": [order_id], "status": SUB_SCHEDULED,
+                "cycle_days": cycle_days, "credits_granted": credits, "credit_periods": periods, "period_start": None, "period_end": None, "created_at": now}, session=session)
+            return f"Đã đặt trước gói {snapshot['plan_code']}"
+
+        if active and plan_change.relation(
+                {"id": snapshot["plan_id"], "tier_level": snapshot.get("tier_level")},
+                {"id": active.get("plan_id"), "tier_level": await cls._tier_of(active)}) == plan_change.RENEW:
+            # Gia hạn: cộng dồn từ period_end cũ. Cùng cấp nhưng khác kỳ (năm/tháng) cũng nối vào, không mất ngày.
             old_end = as_aware(active.get("period_end"))
             new_end = None if (cycle_days == 0 or old_end is None) else old_end + timedelta(days=cycle_days)
+            orders = active.get("order_ids")
+            if orders is None:
+                orders = [str(o["_id"]) for o in await plan_change.orders_of(active, session) if str(o["_id"]) != order_id]
+            orders = orders + [order_id] if order_id else orders
+            # Read again: the credits that were due may just have been taken off the list.
+            kept = ((await db[Collections.SUBSCRIPTIONS].find_one({"_id": ObjectId(active["id"])}, session=session)) or {}).get("credit_schedule") or []
+            ref = order_id or f"{active['id']}-{now:%Y%m%d%H%M%S}"
             await db[Collections.SUBSCRIPTIONS].update_one(
                 {"_id": ObjectId(active["id"])},
-                {"$set": {"period_end": new_end, "order_id": order_id, "updated_at": now}},
+                {"$set": {"period_end": new_end, "order_id": order_id, "order_ids": orders, "updated_at": now,
+                          "credit_schedule": kept + credit_schedule(credits, old_end or now, new_end, periods, ref)}},
                 session=session,
             )
             sub_id, period_end, message = active["id"], new_end, f"Gia hạn thành công gói {snapshot['plan_code']}"
@@ -438,19 +552,24 @@ class SubscriptionService:
             if active:
                 await db[Collections.SUBSCRIPTIONS].update_one(
                     {"_id": ObjectId(active["id"])},
-                    {"$set": {"status": SUB_REPLACED, "updated_at": now}},
+                    # credited: its unused days were taken off the new price, so its orders are not refunded again
+                    {"$set": {"status": SUB_REPLACED, "credited": bool(change.get("credit")), "updated_at": now}},
                     session=session,
                 )
-            period_end = None if cycle_days == 0 else now + timedelta(days=cycle_days)
+            period_end = None if cycle_days == 0 else now + timedelta(days=cycle_days + (change.get("extra_days") or 0))
+            ref = order_id or f"{owner_id}-{now:%Y%m%d%H%M%S}"
             result = await db[Collections.SUBSCRIPTIONS].insert_one(
                 {
                     **_owner_query(owner_type, owner_id),
                     "plan_id": snapshot["plan_id"],
                     "plan_code": snapshot["plan_code"],
                     "order_id": order_id,
+                    "order_ids": [order_id] if order_id else [],
+                    "replaces": active["id"] if active else None,
                     "status": SUB_ACTIVE,
                     "period_start": now,
                     "period_end": period_end,
+                    "credit_schedule": credit_schedule(credits, now, period_end, periods, ref),
                     "created_at": now,
                 },
                 session=session,
@@ -484,7 +603,8 @@ class SubscriptionService:
         return ORDER_CODE_PREFIX + "".join(secrets.choice(ORDER_CODE_ALPHABET) for _ in range(8))
 
     @classmethod
-    async def create_order(cls, plan: dict, owner_type: str, owner_id: str, created_by: str) -> dict:
+    async def create_order(cls, plan: dict, owner_type: str, owner_id: str, created_by: str, change: Optional[dict] = None) -> dict:
+        """`change` is the quote the buyer agreed to (plan_change.quote): price, amount taken off and dates, kept with the order."""
         db = get_db()
         now = utc_now()
         snapshot = cls.build_plan_snapshot(plan)
@@ -495,7 +615,10 @@ class SubscriptionService:
                 "created_by": created_by,
                 "plan_id": snapshot["plan_id"],
                 "plan_snapshot": snapshot,
-                "amount": snapshot["price"],
+                "price": snapshot["price"],
+                "credit": (change or {}).get("credit", 0),
+                "amount": change["payable"] if change else snapshot["price"],  # what must be transferred
+                "change": change,
                 "status": ORDER_PENDING,
                 "sepay_tx_id": None,
                 "paid_amount": None,
@@ -519,17 +642,23 @@ class SubscriptionService:
         # Chỉ để UI ẩn QR. Tiền về muộn vẫn được Webhook xử lý.
         if status == ORDER_PENDING and expires_at and expires_at <= utc_now():
             status = ORDER_EXPIRED
-        snapshot = order.get("plan_snapshot", {})
+        snapshot, change = order.get("plan_snapshot", {}), order.get("change")
         return {
             "order_code": order.get("order_code"),
             "status": status,
             "amount": order.get("amount"),
+            "price": order.get("price", order.get("amount")),
+            "credit": order.get("credit") or 0,
+            "change": {k: change.get(k) for k in ("kind", "starts_at", "ends_at", "extra_days")} if change else None,
             "plan_code": snapshot.get("plan_code"),
             "plan_name": snapshot.get("name"),
             "plan_type": snapshot.get("plan_type"),
             "paid_amount": order.get("paid_amount"),
             "paid_at": as_aware(order.get("paid_at")),
             "payment_issue": order.get("payment_issue"),
+            "extra_amount": order.get("extra_amount") or 0,
+            "refunded_amount": order.get("refunded_amount") or 0,
+            "refund_request": order.get("refund_request"),
             "created_at": as_aware(order.get("created_at")),
             "expires_at": expires_at,
         }
@@ -552,21 +681,29 @@ class SubscriptionService:
     async def mark_order_paid(cls, order: dict, actor_id: str, sepay_tx_id: Optional[str] = None,
                               paid_amount: Optional[int] = None) -> Tuple[bool, str]:
         """Chuyển đơn sang PAID và áp dụng gói trong cùng một transaction (idempotent)."""
+        from app.services.domain import plan_change
         order_id = order["id"]
         snapshot = order["plan_snapshot"]
 
         async def _txn(session):
             db = get_db()
             now = utc_now()
+            if not await plan_change.still_valid(order, session):
+                # The plan changed after the price was shown: nothing is applied, an admin decides.
+                held = await db[Collections.ORDERS].update_one(
+                    {"_id": ObjectId(order_id), "status": {"$nin": [ORDER_PAID, ORDER_REFUNDED]}},
+                    {"$set": {"payment_issue": "plan_changed", "sepay_tx_id": sepay_tx_id,
+                              "paid_amount": paid_amount if paid_amount is not None else order.get("amount")}}, session=session)
+                return False, PLAN_CHANGED if held.modified_count else "Đơn hàng đã được xử lý trước đó"
             result = await db[Collections.ORDERS].update_one(
-                {"_id": ObjectId(order_id), "status": {"$ne": ORDER_PAID}},
+                {"_id": ObjectId(order_id), "status": {"$nin": [ORDER_PAID, ORDER_REFUNDED]}},
                 {
                     "$set": {
                         "status": ORDER_PAID,
                         "sepay_tx_id": sepay_tx_id,
                         "paid_amount": paid_amount if paid_amount is not None else order.get("amount"),
                         "paid_at": now,
-                        "payment_issue": None,
+                        "payment_issue": "overpaid" if (paid_amount or 0) > (order.get("amount") or 0) else None,
                     }
                 },
                 session=session,
@@ -575,11 +712,19 @@ class SubscriptionService:
                 return False, "Đơn hàng đã được xử lý trước đó"
             message = await cls._apply_plan(snapshot, order["owner_type"], order["owner_id"], actor_id,
                                             reason=f"PURCHASE_{snapshot['plan_code'].upper()}",
-                                            order_id=order_id, session=session)
+                                            order_id=order_id, change=order.get("change"), session=session)
             return True, message
 
         async with await db_instance.client.start_session() as session:
-            return await session.with_transaction(_txn)
+            success, message = await session.with_transaction(_txn)
+        if message == PLAN_CHANGED:
+            from app.services.notify import notify_admins
+            await notify_admins("Đơn cần xem lại", f"Đơn {order['order_code']} đã có tiền nhưng gói của khách đã thay đổi sau khi tạo đơn.",
+                                "/admin/orders", entity={"type": "order", "id": order_id})
+        if success and snapshot.get("company_id"):
+            from app.services import plan_quotes
+            await plan_quotes.mark_accepted(snapshot["plan_id"])
+        return success, message
 
     # ==========================================
     # WEBHOOK SEPAY
@@ -605,13 +750,18 @@ class SubscriptionService:
 
         raw_tx_id = payload.get("id") or payload.get("referenceCode")
         sepay_tx_id = str(raw_tx_id) if raw_tx_id is not None else None
-        if sepay_tx_id and await db[Collections.ORDERS].find_one({"sepay_tx_id": sepay_tx_id, "status": ORDER_PAID}):
+        if sepay_tx_id and await db[Collections.ORDERS].find_one({"sepay_tx_id": sepay_tx_id, "status": {"$in": [ORDER_PAID, ORDER_REFUNDED]}}):
             return {**ok, "message": "Giao dịch đã được xử lý"}
 
-        if order.get("status") == ORDER_PAID:
+        paid_amount = int(payload.get("transferAmount") or 0)
+        if order.get("status") in (ORDER_PAID, ORDER_REFUNDED):
+            if sepay_tx_id and paid_amount > 0:  # a second transfer: kept on the order, to be paid back
+                await db[Collections.ORDERS].update_one(
+                    {"_id": ObjectId(order["id"]), "extra_payments.tx_id": {"$ne": sepay_tx_id}},
+                    {"$push": {"extra_payments": {"tx_id": sepay_tx_id, "amount": paid_amount, "at": utc_now()}},
+                     "$inc": {"extra_amount": paid_amount}, "$set": {"payment_issue": "duplicate"}})
             return {**ok, "message": "Đơn hàng đã được thanh toán"}
 
-        paid_amount = int(payload.get("transferAmount") or 0)
         if order.get("status") == ORDER_CANCELLED or paid_amount < order.get("amount", 0):
             issue = "cancelled_order" if order.get("status") == ORDER_CANCELLED else "underpaid"
             await db[Collections.ORDERS].update_one(
@@ -631,8 +781,13 @@ class SubscriptionService:
     @classmethod
     async def get_plan_summary(cls, owner_type: str, owner_id: str) -> dict:
         plan, sub = await cls.get_current_plan(owner_type, owner_id)
+        from app.services.domain.plan_change import scheduled_of
+        waiting = await scheduled_of(owner_type, owner_id)
+        order = await get_db()[Collections.ORDERS].find_one({"_id": ObjectId(waiting["order_id"])}, {"order_code": 1}) if waiting and waiting.get("order_id") else None
+        starts = as_aware(sub.get("period_end")) if sub else None
         default_name = "HR Cơ bản" if owner_type == OWNER_COMPANY else "Ứng viên Cơ bản"
         balance = await cls.get_balance(owner_type, owner_id)
+        coming = min((e for e in (sub or {}).get("credit_schedule") or [] if as_aware(e["at"]) > utc_now()), key=lambda e: as_aware(e["at"]), default=None)
         return {
             "entity_type": owner_type,
             "entity_id": owner_id,
@@ -642,6 +797,13 @@ class SubscriptionService:
             "credits_remaining": balance,
             "period_start": as_aware(sub.get("period_start")) if sub else None,
             "period_end": as_aware(sub.get("period_end")) if sub else None,
-            "credits": {"total": balance, "breakdown": await cls.get_credit_breakdown(owner_type, owner_id)},
+            # Paid in advance, starts when the current plan ends.
+            "scheduled": {
+                "plan": waiting.get("plan_name"), "plan_code": waiting["plan_code"], "starts_at": starts,
+                "ends_at": starts + timedelta(days=waiting["cycle_days"]) if starts and waiting.get("cycle_days") else None,
+                "order_code": (order or {}).get("order_code"),
+            } if waiting else None,
+            "credits": {"total": balance, "breakdown": await cls.get_credit_breakdown(owner_type, owner_id),
+                        "next": {"amount": coming["amount"], "at": as_aware(coming["at"])} if coming else None},
             "features": plan.get("features", {}) if plan else {},
         }

@@ -52,6 +52,12 @@ def _clean_tags(tags) -> list:
     return out[:MAX_TAGS]
 
 
+def _versions(cv: dict) -> list:
+    """Earlier files of this CV, newest first (L7)."""
+    return [{k: v.get(k) for k in ("filename", "file_url", "uploaded_at", "replaced_at")}
+            for v in reversed(cv.get("previous_versions") or [])]
+
+
 def applied_pool_query(app_scope: dict) -> dict:
     """Applications that put a person in the pool through the 'applied' source."""
     return {**app_scope, "source": ApplicationSource.APPLICANT_APPLY.value,
@@ -59,9 +65,9 @@ def applied_pool_query(app_scope: dict) -> dict:
 
 
 async def build_pool(cv_scope: dict, app_scope: dict, company_id: Optional[str]) -> list:
-    cvs = await CVRepository.find_all(dict(cv_scope), projection=CV_PROJECTION, limit=500)
+    cvs = await CVRepository.find_all(dict(cv_scope), projection=CV_PROJECTION, limit=0)  # all of them: 500 hid the oldest
     apps = await ApplicationRepository.find_many(applied_pool_query(app_scope), projection=APP_PROJECTION,
-                                                 sort=[("applied_at", -1)], limit=2000)
+                                                 sort=[("applied_at", -1)], limit=0)
 
     job_ids = {a.get("job_id") for a in apps if ObjectId.is_valid(a.get("job_id") or "")}
     jobs = await JobRepository.find_many({"_id": {"$in": [ObjectId(j) for j in job_ids]}},
@@ -122,6 +128,7 @@ async def build_pool(cv_scope: dict, app_scope: dict, company_id: Optional[str])
                 row.update({"id": cv_id, "filename": cv.get("filename"), "display_name": cv.get("display_name"),
                             "file_url": cv.get("file_url", ""), "candidate_info": cv.get("candidate_info") or {},
                             "extracted_skills": cv.get("extracted_skills") or [], "created_at": cv.get("created_at")})
+            row["previous_versions"] = (row.get("previous_versions") or []) + _versions(cv)
         else:
             key = f"e:{email}" if email and f"e:{email}" not in rows else f"c:{cv_id}"
             row = rows[key] = {
@@ -129,7 +136,7 @@ async def build_pool(cv_scope: dict, app_scope: dict, company_id: Optional[str])
                 "sources": [SOURCE_HR_UPLOAD], "filename": cv.get("filename"), "display_name": cv.get("display_name"),
                 "file_url": cv.get("file_url", ""), "candidate_info": cv.get("candidate_info") or {},
                 "extracted_skills": cv.get("extracted_skills") or [], "created_at": cv.get("created_at"),
-                "applications": [], "tags": [], "pool_note": None,
+                "applications": [], "tags": [], "pool_note": None, "previous_versions": _versions(cv),
             }
             if email:
                 by_email.setdefault(email, key)
@@ -239,4 +246,7 @@ async def find_mappable_cv(cv_id: str, cv_scope: dict, app_scope: dict) -> Optio
     cv = await CVRepository.get_by_id(cv_id, include_deleted=True)
     if cv:
         cv["_pool_applicant_user_id"] = applied.get("applicant_user_id")
+        from app.services.data_rights import stopped
+        if await stopped([applied.get("applicant_user_id")]):
+            return None  # consent withdrawn: no new scoring of this person
     return cv

@@ -40,7 +40,7 @@ def _login(client, db, email="login@example.com", **extra):
 def test_email_verification_token_is_not_an_access_token(client, db, monkeypatch):
     sent = {}
     monkeypatch.setattr("app.services.domain.auth_service.send_verification_email",
-                        lambda _bg, _to, _name, token: sent.setdefault("token", token))
+                        lambda _bg, _to, _name, token, **_: sent.setdefault("token", token))
 
     r = client.post("/api/v1/auth/register", json={
         "email": "new@example.com", "full_name": "New User", "password": PASSWORD, "role": "applicant"})
@@ -53,8 +53,8 @@ def test_email_verification_token_is_not_an_access_token(client, db, monkeypatch
 
 def test_invite_token_is_not_an_access_token(client, db, make_user, monkeypatch):
     sent = {}
-    monkeypatch.setattr("app.routers.company_router.send_hr_invite_email",
-                        lambda _bg, to, inviter_name, company_name, token: sent.setdefault("token", token))
+    monkeypatch.setattr("app.services.email_service.send_hr_invite_email",
+                        lambda _bg, to, inviter_name, company_name, token, **_: sent.setdefault("token", token))
     company = str(ObjectId())
     run(db.companies.insert_one({"_id": ObjectId(company), "name": "Acme"}))
     _, owner_h = make_user("hr_owner", company_id=company)
@@ -126,7 +126,7 @@ def test_change_password_ends_other_sessions_and_keeps_this_one(client, db):
 def test_password_reset_revokes_existing_tokens(client, db, monkeypatch):
     sent = {}
     monkeypatch.setattr("app.services.domain.auth_service.send_reset_password_email",
-                        lambda _bg, _to, _name, token: sent.setdefault("token", token))
+                        lambda _bg, _to, _name, token, **_: sent.setdefault("token", token))
     token = _login(client, db).json()["access_token"]
     client.cookies.clear()
 

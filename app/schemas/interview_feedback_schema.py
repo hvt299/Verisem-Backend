@@ -30,8 +30,8 @@ class InterviewUpdate(BaseModel):
     send_email: bool = Field(default=False)
 
 class InterviewFeedbackCreate(BaseModel):
-    interview_id: str = Field(..., description="Feedback giờ đây gắn cứng vào từng vòng phỏng vấn (Interview), không phải Application")
+    interview_id: Optional[str] = Field(None, description="Feedback giờ đây gắn cứng vào từng vòng phỏng vấn (Interview), không phải Application")
     overall_rating: int = Field(..., ge=1, le=5)
-    strengths: Optional[str] = None
-    concerns: Optional[str] = None
+    strengths: Optional[str] = Field(default=None, max_length=2000)
+    concerns: Optional[str] = Field(default=None, max_length=2000)
     recommendation: RecommendationEnum = Field(...)

@@ -118,8 +118,14 @@ Snapshot `backup_pre_reset_20261207_235037` (07/12/2026) is the same data after
 "architect" -> kiến trúc sư, "model" -> người mẫu, ...) from `cvs.extracted_skills` and
 `applications.cv_snapshot.extracted_skills` of 29 CVs, dropped the alias "ai" of the skill
 illustrator and added the `config_versions` record. None of the removed skills is required by a
-benchmark job, so the stored scores and every result below are unchanged on it. It is the only
-snapshot kept in `backups/`; the older ones listed here are in the git history.
+benchmark job, so the stored scores and every result below are unchanged on it.
+
+Snapshot `backup_pre_reset_20261231_151526` (31/12/2026) is the same data after
+`scripts/retime_demo_data.py --apply` (dates close to the defence, 101 expired jobs open again),
+`scripts/seed_interviews.py --apply` (43 interview rounds, 52 scorecards) and
+`scripts/migrate_blog_posts.py --apply --reset-views`. Scores do not use any of these fields, so every
+result below is unchanged on it. Only this one is kept in `backups/`; the older ones
+listed here are in the git history.
 
 - `rank_exp.py`, full Verisem score: NDCG@3 0.985, NDCG@5 0.997, MRR 1.000, P@3 0.933,
   P@5 0.920, ρ 0.981 (identical to the earlier snapshots `backup_pre_reset_20261202_174509`,

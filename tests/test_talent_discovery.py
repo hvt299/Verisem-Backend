@@ -207,8 +207,8 @@ def test_invite_notifies_emails_and_saves_once_per_job(hunt, client, db):
     assert invite().status_code == 200
     assert invite().status_code == 409
     note = run(db.notifications.find_one({"recipient_user_id": uid}))
-    assert note["action_url"] == f"/jobs/{job}"
-    assert h["calls"]["emails"][0]["job_id"] == job
+    assert note["action_url"] == "/applicant/invitations"  # one page with every invitation and its answer
+    assert len(h["calls"]["emails"]) == 1
     saved = run(db.talent_pools.find_one({"applicant_user_id": uid}))
     assert [i["job_id"] for i in saved["invitations"]] == [job]
 

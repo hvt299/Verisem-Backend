@@ -4,13 +4,14 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body, Query
 from datetime import datetime, timedelta, timezone
 
-from app.core.security import CurrentUser, require_hr, encode_token, TOKEN_INVITE
+from app.core.security import CurrentUser, get_current_user, get_current_user_optional, require_hr
 from app.schemas.common_schema import CompanyStatus, UserRole, AuditAction
 from app.services.audit_service import log_action
+from app.services.company_members import accept_invitation, invitation_state, release_member, require_founder, send_invitation, tell_owners_what_is_left
+from app.services.notify import notify_admins
 from app.services.industry_codes import ensure_valid_industries
 from app.schemas.company_schema import CompanyResponse, InviteMemberPayload,  DepartmentCreate, DepartmentUpdate, DepartmentResponse, AssignMemberPayload
 from app.schemas.shared_schema import LocationDetail
-from app.services.email_service import send_hr_invite_email
 from app.services.analytics_service import AnalyticsService
 from app.repositories.user_repository import UserRepository
 from app.repositories.company_repository import CompanyRepository
@@ -21,7 +22,7 @@ from app.middleware.subscription import require_tier
 from app.middleware.rate_limit import limiter, company_key
 from app.core.html_sanitizer import sanitize_rich_html
 from fastapi import Request, Response
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from bson import ObjectId
 
 router = APIRouter(prefix="/api/v1/companies", tags=["Company & HR Management"])
@@ -232,7 +233,12 @@ async def update_company_settings(
     if tax_code_changed or license_changed or name_changed:
         update_data["status"] = CompanyStatus.PENDING_VERIFICATION.value
         
+        update_data["rejection_reason"] = None  # it was about the documents just replaced
+
     await CompanyRepository.update(current_user.company_id, update_data)
+    if tax_code_changed or license_changed or name_changed:
+        await notify_admins("Công ty chờ duyệt", f"{update_data.get('name') or current_company.get('name')} gửi lại hồ sơ pháp lý.",
+                            "/admin/companies", entity={"type": "company", "id": current_user.company_id})
     return {
         "status": "success",
         "message": "Đã cập nhật thông tin công ty",
@@ -255,42 +261,65 @@ async def invite_hr_member(
     if not company:
         raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu công ty")
 
-    if company.get("owner_user_id") and str(company.get("owner_user_id")) != str(current_user.id):
-        raise HTTPException(status_code=403, detail="Từ chối truy cập: Chỉ người tạo (Owner gốc) mới được quyền mời thành viên.")
+    require_founder(company, current_user)
 
     if payload.department_id:
         dept = await DepartmentRepository.get_by_id(payload.department_id)
         if not dept or dept.get("company_id") != current_user.company_id:
             raise HTTPException(status_code=400, detail="Phòng ban không tồn tại hoặc không thuộc công ty này")
         
-    user = await UserRepository.get_by_id(current_user.id)
-    
     safe_email = str(payload.email).strip()
-    existing_user = await UserRepository.find_one({"email": safe_email})
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Email này đã có tài khoản trên hệ thống")
-        
-    invite_token = encode_token(
-        TOKEN_INVITE,
-        {
-            "email": safe_email,
-            "company_id": current_user.company_id,
-            "role": UserRole.HR_MEMBER.value,
-            "department_id": payload.department_id,
-            "department_roles": payload.department_roles,
-        },
-        timedelta(days=7),
-    )
-    
-    send_hr_invite_email(
-        background_tasks, 
-        to=safe_email, 
-        inviter_name=user.get("full_name", "Quản lý"), 
-        company_name=company.get("name", "Công ty"), 
-        token=invite_token
-    )
-    
+    await send_invitation(background_tasks, current_user, safe_email, payload.department_id, payload.department_roles)
     return {"status": "success", "message": f"Đã gửi thư mời thành công đến {safe_email}"}
+
+
+class InviteTokenBody(BaseModel):
+    token: str = Field(..., max_length=4000)
+
+
+@router.post("/invite/preview")
+@limiter.limit("30/minute")
+async def preview_invitation(request: Request, response: Response, payload: InviteTokenBody,
+                             current_user: Optional[CurrentUser] = Depends(get_current_user_optional)):
+    """What the /invite page shows before anything changes. POST keeps the token out of access logs."""
+    return await invitation_state(payload.token, current_user)
+
+
+@router.post("/invite/accept")
+@limiter.limit("10/minute")
+async def accept_company_invitation(request: Request, response: Response, payload: InviteTokenBody,
+                                    current_user: CurrentUser = Depends(get_current_user)):
+    """An existing applicant joins the company as HR Member (L2). The account changes role, so the
+    web page asks first; the session is renewed because the role is inside the token."""
+    from app.routers.auth_router import set_auth_cookie
+    result = await accept_invitation(payload.token, current_user)
+    set_auth_cookie(response, result.pop("access_token"))
+    return result
+
+
+@router.get("/export/candidates", dependencies=[Depends(require_tier("can_export_analytics"))])
+async def export_company_candidates(current_user: CurrentUser = Depends(require_hr)):
+    """Every application of the company in one Excel file: the Owner can take the data along."""
+    from fastapi.concurrency import run_in_threadpool
+    from app.repositories.application_repository import ApplicationRepository
+    from app.repositories.interview_repository import InterviewRepository
+    from app.repositories.job_repository import JobRepository
+    from app.services import candidate_export
+    _owner_only(current_user, "xuất dữ liệu toàn công ty")
+    scope = {"company_id": current_user.company_id}
+    applications = await ApplicationRepository.aggregate_applications(
+        [{"$match": dict(scope)}, {"$sort": {"job_id": 1, "ai_score.total_score": -1, "_id": 1}}])
+    jobs = {j["id"]: j for j in await JobRepository.find_many(dict(scope), projection={"title": 1}, limit=0, include_deleted=True)}
+    rounds: dict = {}
+    for r in await InterviewRepository.find_many(dict(scope), sort=[("scheduled_time", 1)], limit=0):
+        rounds.setdefault(r.get("application_id"), []).append(r)
+    company = await CompanyRepository.get_by_id(current_user.company_id) or {}
+    content = await run_in_threadpool(candidate_export.company_xlsx, company.get("name") or "Công ty", jobs, applications, rounds)
+    await log_action(actor_id=current_user.id, actor_role=current_user.role, action=AuditAction.CANDIDATES_EXPORTED,
+                     target_type="company", target_id=current_user.company_id,
+                     note=f"Xuất toàn bộ {len(applications)} hồ sơ ứng tuyển của công ty")
+    return Response(content=content, media_type=candidate_export.XLSX_MEDIA_TYPE,
+                    headers={"Content-Disposition": 'attachment; filename="verisem_tat_ca_ung_vien.xlsx"'})
 
 @router.get("/{company_id}/analytics")
 async def get_company_analytics(company_id: str, days: int = 30, current_user: CurrentUser = Depends(require_hr)):
@@ -300,6 +329,7 @@ async def get_company_analytics(company_id: str, days: int = 30, current_user: C
             status_code=403, 
             detail="Chỉ HR Owner mới được xem phân tích toàn công ty"
         )
+    await require_tier("can_export_analytics")(current_user)  # sold with HR Pro: the page alone used to check it
     
     result = await AnalyticsService.get_company_pro_analytics(company_id, days)
     
@@ -310,7 +340,7 @@ async def get_company_analytics(company_id: str, days: int = 30, current_user: C
 PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
     "license_file_url", "kyc_documents", "kyc_submitted_at", "kyc_approved_at", "owner_user_id",
     "credits_remaining", "current_plan_id", "current_period_start", "current_period_end",
-    "billing_migrated_at", "rejection_reason", "verified_by_admin_id",
+    "billing_migrated_at", "rejection_reason", "verified_by_admin_id", "hr_workspace",
 )}
 
 
@@ -318,18 +348,21 @@ PUBLIC_HIDDEN_FIELDS = {f: 0 for f in (
 async def get_public_companies(
     page: Optional[int] = Query(None, ge=1, description="Số trang"),
     page_size: Optional[int] = Query(None, ge=1, le=100, description="Kích thước trang"),
-    q: Optional[str] = Query(None, description="Từ khóa tìm kiếm (text index)")
+    q: Optional[str] = Query(None, description="Từ khóa tìm kiếm (text index)"),
+    name: Optional[str] = Query(None, max_length=100, description="Một phần tên công ty, cho ô chọn tìm khi đang gõ"),
 ):
     from app.database.config import db_instance, Collections
     import json
     import math
+    import re
 
     page_int = page if isinstance(page, int) else None
     page_size_int = page_size if isinstance(page_size, int) else None
     q_str = q.strip() if isinstance(q, str) and q.strip() else None
+    name_str = name.strip() if isinstance(name, str) and name.strip() else None
 
     redis = db_instance.redis
-    cache_key = f"cache:companies:public:list_v2:p{page_int}_s{page_size_int}_q{q_str}" if (page_int or q_str) else "cache:companies:public:list_v2"
+    cache_key = f"cache:companies:public:list_v2:p{page_int}_s{page_size_int}_q{q_str}_n{name_str}" if (page_int or q_str or name_str) else "cache:companies:public:list_v2"
     if redis:
         try:
             cached = await redis.get(cache_key)
@@ -343,13 +376,15 @@ async def get_public_companies(
     query = {"status": CompanyStatus.VERIFIED.value, "deleted_at": None}
     if q_str:
         query["$text"] = {"$search": q_str}
+    if name_str:
+        query["name"] = {"$regex": re.escape(name_str), "$options": "i"}
 
     if page_int is not None:
         page_val = page_int
         limit_val = page_size_int or 20
         skip_val = (page_val - 1) * limit_val
         total = await db[Collections.COMPANIES].count_documents(query)
-        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1)]).skip(skip_val).limit(limit_val)
+        cursor = db[Collections.COMPANIES].find(query, PUBLIC_HIDDEN_FIELDS).sort([("avg_rating", -1), ("view_count", -1), ("created_at", -1), ("_id", 1)]).skip(skip_val).limit(limit_val)
         companies = await cursor.to_list(limit_val)
     else:
         page_val = None
@@ -435,6 +470,8 @@ async def get_public_company_detail(company_id: str, request: Request,
     
     if "current_plan_id" in company and company["current_plan_id"] is not None:
         company["current_plan_id"] = str(company["current_plan_id"])
+    from app.services.response_time import company_response
+    company["company_response"] = await company_response(company["id"])
     
     return company
 
@@ -601,6 +638,8 @@ async def remove_member(
         "department_id": None,
         "department_roles": [],
         "role": UserRole.APPLICANT.value,
+        # An invitation sent before this moment can no longer be used to come back.
+        "company_left": {"company_id": current_user.company_id, "at": datetime.now(timezone.utc)},
         "updated_at": datetime.now(timezone.utc),
     })
     await log_action(
@@ -610,4 +649,6 @@ async def remove_member(
         before_state={"company_id": target_user.get("company_id"), "role": target_user.get("role")},
         after_state={"company_id": None, "role": UserRole.APPLICANT.value}
     )
-    return {"status": "success", "message": "Đã xóa thành viên khỏi công ty"}
+    left = await release_member(user_id, current_user.company_id)
+    await tell_owners_what_is_left(current_user.company_id, target_user.get("full_name") or "Thành viên", left)
+    return {"status": "success", "message": "Đã xóa thành viên khỏi công ty", **left}

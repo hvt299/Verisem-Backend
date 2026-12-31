@@ -35,11 +35,31 @@ STATUS_LABELS = {
     S.WITHDRAWN.value: "Đã rút", S.EXPIRED.value: "Hết hạn",
 }
 
+STATUS_LABELS_EN = {
+    S.NEW.value: "New", S.REVIEWING.value: "Under review", S.INTERVIEW.value: "Interview",
+    S.OFFERED.value: "Offer", S.HIRED.value: "Hired", S.REJECTED.value: "Not selected",
+    S.WITHDRAWN.value: "Withdrawn", S.EXPIRED.value: "Expired",
+}
+
 # Interview round statuses. "scheduled" is the only one still ahead.
 ROUND_SCHEDULED = "scheduled"
 ROUND_STATUSES = {"scheduled", "completed", "cancelled", "no_show"}
 
 VN_TZ = timezone(timedelta(hours=7))
+
+
+def vn_day_start(now: Optional[datetime] = None) -> datetime:
+    """00:00 of the current day in Vietnam, in UTC: the moment daily limits start again."""
+    local = (now or datetime.now(timezone.utc)).astimezone(VN_TZ)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def candidate_name(application: dict) -> str:
+    """The person's name for HR and for greetings. display_name is the title the applicant gave the
+    file ("CV của tôi"), so it comes after the name read from the CV."""
+    snap = application.get("cv_snapshot") or {}
+    return ((snap.get("candidate_info") or {}).get("full_name") or snap.get("display_name")
+            or snap.get("filename") or "Ứng viên")
 
 
 def allowed_next(current: str, role: str) -> list:
@@ -51,6 +71,8 @@ def allowed_next(current: str, role: str) -> list:
 
 async def check_transition(application: dict, target: str, user, reason: Optional[str]) -> None:
     """Raise 409/400 when HR may not move `application` to `target`."""
+    if application.get("applicant_anonymized_at"):
+        raise HTTPException(status_code=409, detail="Hồ sơ này đã ẩn danh nên không đổi trạng thái được nữa")
     current = application.get("status") or S.NEW.value
     if target == S.WITHDRAWN.value:
         raise HTTPException(status_code=409, detail="Chỉ ứng viên mới rút được đơn")
@@ -64,6 +86,8 @@ async def check_transition(application: dict, target: str, user, reason: Optiona
         raise HTTPException(status_code=409, detail=detail)
     if target == S.REJECTED.value and not (reason or "").strip():
         raise HTTPException(status_code=400, detail="Vui lòng nhập lý do từ chối")
+    if target == S.HIRED.value and (application.get("offer_detail") or {}).get("response") == "declined":
+        raise HTTPException(status_code=409, detail="Ứng viên đã từ chối đề nghị. Hãy gửi đề nghị mới hoặc chuyển sang \"Từ chối\"")
     if target == S.HIRED.value and await upcoming_rounds(str(application.get("_id") or application.get("id"))):
         raise HTTPException(status_code=409,
                             detail="Đơn còn vòng phỏng vấn chưa diễn ra. Hãy cập nhật kết quả hoặc hủy vòng đó trước")
@@ -83,11 +107,14 @@ def as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def format_vn(value: datetime) -> str:
+def format_vn(value: datetime, lang: str = "vi") -> str:
     """'14:00 thứ Tư, 20/10/2026' in Vietnam time, for emails and notifications."""
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     local = value.astimezone(VN_TZ)
+    if lang == "en":
+        days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        return f"{local:%H:%M}, {days[local.weekday()]} {local:%d/%m/%Y}"
     weekday = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"][local.weekday()]
     return f"{local:%H:%M} {weekday}, {local:%d/%m/%Y}"
 
@@ -130,13 +157,58 @@ async def create_round(application: dict, schedule, user) -> str:
         "created_at": now,
         "updated_at": now,
     }
-    return await InterviewRepository.create(record)
+    interview_id = await InterviewRepository.create(record)
+    await tell_interviewers({**record, "id": interview_id}, application, interviewers, "new", user.id)
+    return interview_id
 
 
-async def cancel_open_rounds(application_id: str, reason: str) -> int:
-    """Cancel the rounds still ahead of an application that left the flow (withdrawn, deleted account)."""
+async def tell_interviewers(interview: dict, application: dict, user_ids: list, what: str, sender_id: Optional[str]) -> None:
+    """what: new | moved | cancelled. The panel had no way to know about a round."""
+    from app.services.notify import notify
+    titles = {"new": "Bạn được mời phỏng vấn ứng viên", "moved": "Lịch phỏng vấn đã dời",
+              "cancelled": "Vòng phỏng vấn đã hủy"}
+    await notify(user_ids, titles[what],
+                 f"{candidate_name(application)}: {interview.get('round_name')}, {format_vn(interview['scheduled_time'])}",
+                 "/hr/interviews", sender_id=sender_id, sender="hr_user",
+                 action_type="interview_scheduled", kind="warning" if what == "cancelled" else "info",
+                 entity={"type": "interview", "id": str(interview.get("id"))})
+
+
+async def conflicts(company_id: str, start: datetime, minutes: int, interviewers: list,
+                    application_id: Optional[str] = None, exclude_id: Optional[str] = None) -> list:
+    """Rounds still ahead that overlap this time and share an interviewer or the candidate."""
+    from app.repositories.interview_repository import InterviewRepository
+    start = as_utc(start)
+    end = start + timedelta(minutes=minutes)
+    people = [{"interviewers": {"$in": list(interviewers)}}] if interviewers else []
+    if application_id:
+        people.append({"application_id": application_id})
+    if not people:
+        return []
+    rounds = await InterviewRepository.find_many(
+        {"company_id": company_id, "status": ROUND_SCHEDULED, "$or": people,
+         # the longest round is 480 minutes
+         "scheduled_time": {"$gt": start - timedelta(minutes=480), "$lt": end}},
+        sort=[("scheduled_time", 1)], limit=0)
+    out = []
+    for r in rounds:
+        begins = r["scheduled_time"] if r["scheduled_time"].tzinfo else r["scheduled_time"].replace(tzinfo=timezone.utc)
+        if r["id"] != exclude_id and begins + timedelta(minutes=r.get("duration_minutes") or 60) > start:
+            out.append(r)
+    return out
+
+
+async def cancel_open_rounds(application_id: str, reason: str, application: Optional[dict] = None,
+                             sender_id: Optional[str] = None) -> int:
+    """Cancel the rounds still ahead of an application that left the flow (rejected, withdrawn,
+    deleted account), and tell their interviewers when the application is given."""
     from app.database.config import get_db, Collections
+    from app.repositories.interview_repository import InterviewRepository
     now = datetime.now(timezone.utc)
+    if application:
+        for r in await InterviewRepository.find_many({"application_id": application_id, "status": ROUND_SCHEDULED}, limit=0):
+            if as_utc(r["scheduled_time"]) > now:
+                await tell_interviewers(r, application, r.get("interviewers") or [], "cancelled", sender_id)
     result = await get_db()[Collections.INTERVIEWS].update_many(
         {"application_id": application_id, "status": ROUND_SCHEDULED},
         {"$set": {"status": "cancelled", "cancel_reason": reason, "updated_at": now}})
@@ -147,8 +219,8 @@ async def cancel_open_rounds(application_id: str, reason: str) -> int:
 # Stale applications (P3, decided 07/12): an application still "new" or "reviewing" on a job that
 # expired or was closed more than STALE_AFTER_DAYS ago becomes "expired", so the candidate is not
 # left waiting forever. HR can still move it back to "reviewing" (TRANSITIONS above).
-# The job ended at its deadline when it expired; a closed job has no close date, so updated_at
-# (the close is its last change) is used.
+# The job ended at its deadline when it expired, or at closed_at; jobs closed before that field
+# existed (and those closed by an administrator) use updated_at.
 # ---------------------------------------------------------------------
 STALE_AFTER_DAYS = 30
 STALE_REASON = "Tin tuyển dụng đã đóng hoặc hết hạn quá 30 ngày, đơn chưa được xử lý"
@@ -159,7 +231,7 @@ def job_ended_at(job: dict) -> Optional[datetime]:
     if job.get("status") == JobStatus.EXPIRED.value:
         return as_utc(job.get("deadline")) or as_utc(job.get("updated_at"))
     if job.get("status") == JobStatus.CLOSED.value:
-        return as_utc(job.get("updated_at"))
+        return as_utc(job.get("closed_at") or job.get("updated_at"))
     return None
 
 
@@ -173,7 +245,7 @@ async def expire_stale_applications(now: Optional[datetime] = None) -> int:
     db = get_db()
     jobs = await db[Collections.JOBS].find(
         {"status": {"$in": [JobStatus.EXPIRED.value, JobStatus.CLOSED.value]}},
-        {"status": 1, "deadline": 1, "updated_at": 1, "title": 1}).to_list(None)
+        {"status": 1, "deadline": 1, "updated_at": 1, "closed_at": 1, "title": 1}).to_list(None)
     stale = {str(j["_id"]): j for j in jobs if (job_ended_at(j) or now) < cutoff}
     if not stale:
         return 0

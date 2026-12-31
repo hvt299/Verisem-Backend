@@ -107,27 +107,59 @@ async def pro_badges(user_ids: list) -> set:
     return {u for u, f in zip(ids, features) if (f or {}).get("has_pro_badge")}
 
 
-async def with_status(results: list, company_id: str, job_id: str) -> list:
-    """Per-request flags (not cached): already applied to this job, saved, invited to this job."""
+async def with_status(results: list, company_id: str, job_id: str, user=None) -> list:
+    """Per-request flags (not cached): already applied to this job, saved, invited to this job. A
+    person who hid from the company, or stopped being searchable, after the scan is left out."""
     ids = [r["applicant_user_id"] for r in results]
+    visible = {p.get("user_id") for p in await ApplicantProfileRepository.find_many(
+        {"user_id": {"$in": ids}, "is_searchable": True, "hidden_from_company_ids": {"$ne": company_id}},
+        projection={"user_id": 1}, limit=0)} if ids else set()
+    results = [r for r in results if r["applicant_user_id"] in visible]
+    ids = [r["applicant_user_id"] for r in results]
+    known = set(await ApplicationRepository.distinct(
+        "applicant_user_id", {"company_id": company_id, "applicant_user_id": {"$in": ids}})) if ids else set()
     applied = set(await ApplicationRepository.distinct(
         "applicant_user_id", {"job_id": job_id, "applicant_user_id": {"$in": ids}})) if ids else set()
     saved = {b.get("applicant_user_id"): b for b in await TalentPoolRepository.find_many(
         {"company_id": company_id, "applicant_user_id": {"$in": ids}}, limit=0)} if ids else {}
     badges = await pro_badges(ids)
+    from app.services.company_workspace import do_not_contact
+    labels = await do_not_contact(company_id, user)
+    emails = {u["id"]: u.get("email") for u in await UserRepository.find_many(
+        {"_id": {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]}}, projection={"email": 1}, limit=0)} if labels.entries else {}
     out = []
     for r in results:
         b = saved.get(r["applicant_user_id"]) or {}
+        invitation = next((i for i in b.get("invitations") or [] if i.get("job_id") == job_id), None)
+        agreed = (contact_answer(b.get("invitations")) or {}).get("status") == "contact_allowed"
         out.append({**r,
+                    "full_name": r["full_name"] if agreed or r["applicant_user_id"] in known else short_name(r["full_name"]),
                     "has_pro_badge": r["applicant_user_id"] in badges,
                     "already_applied": r["applicant_user_id"] in applied,
                     "is_saved": bool(b),
-                    "invited": any(i.get("job_id") == job_id for i in b.get("invitations") or [])})
+                    "do_not_contact": labels.find(user_id=r["applicant_user_id"], email=emails.get(r["applicant_user_id"])),
+                    "invited": bool(invitation),
+                    "invitation_response": ((invitation or {}).get("response") or {}).get("status")})
     return out
 
 
-async def searchable_applicant(user_id: str) -> Optional[dict]:
-    """The applicant user, if the account is active and the profile is searchable."""
+def short_name(full_name: Optional[str]) -> str:
+    """"Nguyễn Văn An" -> "Nguyễn V. A.": what an employer reads until the person applies or agrees
+    to be contacted (U1)."""
+    parts = (full_name or "").split()
+    return " ".join([parts[0]] + [f"{p[0].upper()}." for p in parts[1:]]) if parts else "Ứng viên"
+
+
+def contact_answer(invitations: list) -> Optional[dict]:
+    """The applicant's latest answer to this company's invitations; it decides whether HR sees the
+    contact details, so declining later takes them back."""
+    answers = [i["response"] for i in invitations or [] if (i.get("response") or {}).get("at")]
+    return max(answers, key=lambda a: a["at"], default=None)
+
+
+async def searchable_applicant(user_id: str, company_id: Optional[str] = None) -> Optional[dict]:
+    """The applicant user, if the account is active, the profile is searchable, and this company is
+    not one the applicant chose to hide from."""
     if not ObjectId.is_valid(user_id or ""):
         return None
     user = await UserRepository.find_one({"_id": ObjectId(user_id), "role": UserRole.APPLICANT.value,
@@ -135,6 +167,7 @@ async def searchable_applicant(user_id: str) -> Optional[dict]:
     if not user:
         return None
     profile = await ApplicantProfileRepository.get_by_user_id(user_id)
-    if not profile or not profile.get("is_searchable"):
+    if not profile or not profile.get("is_searchable") or \
+            (company_id and company_id in (profile.get("hidden_from_company_ids") or [])):
         return None
     return {**user, "profile": profile}

@@ -6,6 +6,7 @@ one page. Values keep the format the web app already puts in its URLs, so a link
 /jobs?jobLevel=Senior,Lead&salaryRange=50000000- maps one-to-one onto the API call.
 """
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional
 
 from bson import ObjectId
@@ -18,10 +19,14 @@ PUBLIC_STATUSES = [JobStatus.OPEN.value, JobStatus.CLOSED.value, JobStatus.EXPIR
 # Internal fields a visitor never needs: embeddings, search text, the HR team, scoring setup.
 PUBLIC_JOB_PROJECTION = {f: 0 for f in (
     "jd_vector_ref", "jd_search_text", "assigned_hr_ids", "created_by_user_id", "score_weights",
-    "department_id", "talent_discovery",
+    "department_id", "talent_discovery", "posting_request", "edit_request",
 )}
 
 SORTS = {
+    # Jobs that take applications first, hot ones on top of them, then the newest. The status goes
+    # from z to a: "open", "expired", "closed".
+    "featured": [("status", -1), ("is_hot", -1), ("created_at", -1), ("_id", -1)],
+    "deadline_soon": [("deadline", 1), ("is_hot", -1), ("created_at", -1), ("_id", -1)],
     "newest": [("created_at", -1), ("_id", -1)],
     "oldest": [("created_at", 1), ("_id", 1)],
     "salary_high": [("salary.max_salary", -1), ("created_at", -1), ("_id", -1)],
@@ -85,6 +90,9 @@ def build_public_jobs_query(
     experience: Optional[str] = None,
     skills: Optional[str] = None,
     related: Optional[dict] = None,
+    with_deadline: bool = False,
+    deadline_within: Optional[int] = None,
+    now: Optional[datetime] = None,
 ) -> dict:
     """Build the MongoDB filter. Only jobs of verified companies are public: a company sent
     back to review (BUG-25) has its jobs hidden from the list, as the detail page already did."""
@@ -102,6 +110,17 @@ def build_public_jobs_query(
         query["status"] = status
     else:
         query["status"] = {"$in": []}  # e.g. "draft" or "paused": never public
+
+    # "Closing soon", as an order or as a filter, is about jobs that still take applications.
+    if with_deadline or deadline_within is not None:
+        now = now or datetime.now(timezone.utc)
+        if status not in ("", JobStatus.OPEN.value):
+            query["status"] = {"$in": []}
+        else:
+            query["status"] = JobStatus.OPEN.value
+        query["deadline"] = {"$gte": now}
+        if deadline_within is not None:
+            query["deadline"]["$lte"] = now + timedelta(days=deadline_within)
 
     if q and q.strip():
         rx = re.compile(re.escape(q.strip()[:100]), re.IGNORECASE)

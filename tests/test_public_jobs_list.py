@@ -169,3 +169,69 @@ def test_related_jobs(client, db):
     assert _titles(client, related_to=base) == ["same-company", "same-industry"]
     assert client.get(URL, params={"related_to": str(ObjectId())}).status_code == 404
     assert client.get(URL, params={"related_to": "not-an-id"}).status_code == 404
+
+
+def _pages(client, size=3, **params):
+    """Every title, page after page, in the order a visitor sees them."""
+    first = client.get(URL, params={**params, "page_size": size}).json()
+    items = list(first["items"])
+    for n in range(2, first["total_pages"] + 1):
+        items += client.get(URL, params={**params, "page_size": size, "page": n}).json()["items"]
+    assert len({j["id"] for j in items}) == len(items) == first["total"]
+    return [j["title"] for j in items]
+
+
+def test_featured_order_open_then_hot_then_newest(client, db):
+    cid = _company(db)
+    for n, (status, hot) in enumerate([("closed", True), ("open", False), ("expired", True), ("open", True),
+                                       ("open", False), ("closed", False), ("open", True), ("expired", False)]):
+        _job(db, cid, title=f"{status}-{'hot' if hot else 'plain'}-{n}", status=status, is_hot=hot)
+
+    expected = ["open-hot-6", "open-hot-3", "open-plain-4", "open-plain-1",
+                "expired-hot-2", "expired-plain-7", "closed-hot-0", "closed-plain-5"]
+    assert _pages(client) == expected                      # the default
+    assert _pages(client, sort="featured") == expected
+
+
+def test_paging_never_repeats_or_skips_a_job(client, db):
+    """Jobs with the same status, the same mark and the same time: only the id tells them apart."""
+    cid = _company(db)
+    deadline = datetime.now(timezone.utc) + timedelta(days=5)
+    for n in range(11):
+        _job(db, cid, title=f"J{n}", created_at=_T0, deadline=deadline)
+    for sort in ("featured", "newest", "oldest", "deadline_soon", "salary_high", "salary_low"):
+        assert len(_pages(client, sort=sort)) == 11
+
+
+def test_closing_soon(client, db):
+    cid = _company(db)
+    now = datetime.now(timezone.utc)
+    _job(db, cid, title="in 20 days", deadline=now + timedelta(days=20))
+    _job(db, cid, title="in 2 days", deadline=now + timedelta(days=2))
+    _job(db, cid, title="in 13 days", deadline=now + timedelta(days=13))
+    _job(db, cid, title="passed", deadline=now - timedelta(hours=1))
+    _job(db, cid, title="closed", status="closed", deadline=now + timedelta(days=3))
+    _job(db, cid, title="no deadline", deadline=None)
+
+    assert _pages(client, sort="deadline_soon") == ["in 2 days", "in 13 days", "in 20 days"]
+    assert _pages(client, sort="deadline_soon", deadline_within=14) == ["in 2 days", "in 13 days"]
+    assert _titles(client, deadline_within=14) == ["in 13 days", "in 2 days"]
+    assert _titles(client, deadline_within=14, status="closed") == []
+    assert client.get(URL, params={"deadline_within": 0}).status_code == 422
+    assert client.get(URL, params={"sort": "nope"}).status_code == 422
+
+
+def test_company_picker_searches_part_of_a_name(client, db):
+    for name in ("Công ty VNG", "Công ty VNPAY", "FPT Software", "A+B (Việt Nam)"):
+        _company(db, name)
+    _company(db, "VNG chờ duyệt", status="pending_verification")
+
+    def names(**params):
+        res = client.get("/api/v1/companies/public/list", params={"page": 1, "page_size": 20, **params})
+        assert res.status_code == 200, res.text
+        return sorted(c["name"] for c in res.json()["items"])
+
+    assert names(name="vn") == ["Công ty VNG", "Công ty VNPAY"]
+    assert names(name="soft") == ["FPT Software"]
+    assert names(name="A+B (") == ["A+B (Việt Nam)"]
+    assert len(names(name="  ")) == 4

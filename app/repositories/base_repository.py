@@ -84,13 +84,16 @@ class BaseRepository:
         return result.modified_count
 
     @classmethod
-    async def find_many(cls, query: dict = {}, projection: dict = None, sort: list = None, limit: int = 500, include_deleted: bool = False) -> List[Dict[str, Any]]:
+    async def find_many(cls, query: dict = {}, projection: dict = None, sort: list = None, limit: int = 500, include_deleted: bool = False, skip: int = 0) -> List[Dict[str, Any]]:
         db = get_db()
         query = cls._apply_soft_delete(query, include_deleted)
         cursor = db[cls.collection_name].find(query, projection)
 
         if sort:
             cursor = cursor.sort(sort)
+
+        if skip:
+            cursor = cursor.skip(skip)
 
         fetch_limit = limit if limit > 0 else None
         if fetch_limit:

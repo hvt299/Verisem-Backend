@@ -1,6 +1,7 @@
 """Mask contact details before CV text leaves the platform (SEC-12, P3 Group 2).
 
-The CV text sent to Gemini (structured extraction, interview questions, AI Mentor) does not need
+The CV text sent to Gemini (structured extraction, interview questions, AI Mentor) and to the
+BGE-M3 embedding service (vector_engine.compress_cv_data) does not need
 the candidate's e-mail address, phone number or profile links: those are extracted by the rule-
 based step (nlp_engine.extract_basic_info / extract_social_links) from the original text, which
 never leaves the server. They are replaced by placeholders so that the model still sees that the
@@ -17,6 +18,9 @@ PHONE = "[phone]"
 LINK = "[link]"
 
 _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
+# PDF extraction can wrap an address inside the domain ("name@gmai\nl.com"): the part before the break
+# is not a complete address, so _EMAIL misses it. Mask it with the rest of the domain on the next line.
+_BROKEN_EMAIL = re.compile(r"[\w.+\-]+@[\w.\-]+(?:[ \t]*\r?\n[ \t]*[a-z0-9\-]{0,15}\.[a-z]{2,6}(?![\w.]))?")
 _URL = re.compile(
     r"(?:https?://|www\.)\S+"
     r"|\b(?:[\w\-]+\.)?(?:linkedin\.com|github\.com|gitlab\.com|facebook\.com|fb\.com|behance\.net|"
@@ -33,6 +37,7 @@ def redact_contact_details(text: str, email: str = EMAIL, phone: str = PHONE, li
     if not text:
         return text or ""
     text = _EMAIL.sub(email, text)
+    text = _BROKEN_EMAIL.sub(email, text)
     text = _URL.sub(link, text)
     text = _VN_PHONE.sub(phone, text)
     return _INTL_PHONE.sub(phone, text)

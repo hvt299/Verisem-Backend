@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional
+from typing import List, Literal, Optional
 from datetime import datetime
 from enum import Enum
 from app.schemas.shared_schema import LocationDetail
@@ -77,6 +77,18 @@ class ScoreWeights(BaseModel):
             raise ValueError(f"Tổng 4 trọng số phải bằng chính xác 1.0 (hiện tại: {total:.2f}).")
         return v
 
+class ScreeningQuestion(BaseModel):
+    """A question answered when applying (H1). HR reads the answers; they take no part in the AI score."""
+    question: str = Field(..., min_length=5, max_length=200)
+    kind: Literal["text", "yes_no"] = "text"
+    required: bool = True
+
+    @field_validator("question", mode="before")
+    def strip_question(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+MAX_SCREENING_QUESTIONS = 5
+
 class JobCreateEnterprise(BaseModel):
     title: str = Field(..., example="Senior Frontend Developer")
     company_id: str
@@ -91,6 +103,7 @@ class JobCreateEnterprise(BaseModel):
     deadline: Optional[datetime] = None
     probation_period: Optional[str] = Field(default="2 tháng")
     gender_requirement: str = Field(default="Không yêu cầu")
+    gender_reason: Optional[str] = Field(default=None, max_length=300, description="Lý do nghề nghiệp, bắt buộc khi yêu cầu Nam hoặc Nữ")
     languages: List[FilterRequirement] = Field(default=[])
     
     required_skills: List[SkillDetail] = Field(...)
@@ -110,6 +123,7 @@ class JobCreateEnterprise(BaseModel):
     other_info: Optional[str] = Field(default="")
     
     jd_file_url: Optional[str] = None
+    screening_questions: List[ScreeningQuestion] = Field(default=[], max_length=MAX_SCREENING_QUESTIONS)
     # P3 group 3: optional organisational label (a department of the company); not used for access
     department_id: Optional[str] = None
 
@@ -118,6 +132,7 @@ class JobResponse(JobCreateEnterprise):
     department_id: Optional[str] = Field(default=None, exclude=True)  # internal: not on public pages
     company_name: Optional[str] = Field(default="Công ty Ẩn danh")
     company_logo: Optional[str] = None
+    company_response: Optional[dict] = Field(default=None, description="Tốc độ phản hồi của công ty; None khi chưa đủ dữ liệu")
     status: JobStatus
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -143,3 +158,8 @@ class HRJobResponse(JobResponse):
     assigned_hr_ids: List[str] = Field(default_factory=list)
     created_by_user_id: Optional[str] = None
     department_id: Optional[str] = None
+    is_suspended: Optional[bool] = False  # locked by an administrator: HR cannot reopen it
+    suspend_reason: Optional[str] = None
+    posting_request: Optional[dict] = Field(default=None, description="H5: tin nháp chờ Owner duyệt hoặc bị trả lại")
+    edit_request: Optional[dict] = Field(default=None, description="H5: phần sửa tin đã đăng, chờ Owner duyệt hoặc bị trả lại")
+    waiting_applications: Optional[int] = Field(default=0, description="Đơn chờ phản hồi từ 7 ngày")
